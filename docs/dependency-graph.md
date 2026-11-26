@@ -65,13 +65,18 @@ Client (`src/data.ts`):
 
 Pure functions with `bun test` coverage:
 
-- `parseBlockers(description): string[]`
-- `writeBlockers(description, blockers: { id, title }[]): string`
-- `buildGraph(items)`: `{ in, out, blocked, invalid }`. Invalid covers subtask endpoints, recurring
-  endpoints and dangling IDs.
-- `wouldCycle(graph, from, to)`
-- `violations(graph, items)`: same day is fine unless both tasks are timed and the dependent starts
-  before the blocker's start plus duration.
+- `parseBlockers(description): { id, title }[]`. Reads the last `Blocked by:` block; accepts slugged
+  task URLs (`/app/task/<slug>-<id>`) and `-` or `*` bullets; dedupes; skips list items without a task
+  link.
+- `writeBlockers(description, blockers)`: replaces only that block (and its `---` separator), keeps
+  text before and after it, sanitizes link text. An empty list removes the block.
+- `buildGraph(items)`: `{ edges, in, out, blocked }`. Each edge is `active`, `done` (blocker not in the
+  active store: completed or deleted) or `invalid` (self, subtask or recurring endpoint). Only active
+  edges mark a task blocked.
+- `wouldCycle(graph, from, to)` and `linkError(graph, items, from, to)` (self, missing, subtask,
+  recurring, duplicate, cycle) for phase 3 guards.
+- `violations(graph, items)`: a dependent may share its blocker's last day unless both are timed and
+  it starts before the blocker ends. Day-unit durations extend the blocker's end day.
 
 ## Phase 2: Graph route (read-only)
 
