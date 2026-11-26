@@ -97,10 +97,20 @@ Pure functions with `bun test` coverage:
 
 ## Phase 3: Edge editing
 
-- Drag from a node handle to another node to add an edge; select an edge and press Backspace to delete.
-- Guards: no subtasks, no recurring tasks, no self-edges, no cycles. Rejections show a toast.
-- Write: one `item_update` command on the dependent's description, combined with the delta sync.
-- If the delta shows the description changed, re-apply `writeBlockers` to the fresh text and resend.
+- Drag from a node's right handle to another node's left handle: the first blocks the second. Done
+  nodes can't connect. `isValidConnection` gives live feedback; a rejected drop shows why
+  (`LINK_ERROR`) via `onConnectEnd`.
+- Select a link and press Delete/Backspace, or use the "Remove link" button, to remove it. Done and
+  invalid links can be removed the same way.
+- `useLinkEdit` (in `src/data.ts`) takes one operation, `{ op: "add" | "remove", from, to }`:
+  1. Optimistically rewrites the dependent's description in the store.
+  2. Runs an incremental sync, so the block is rebuilt on the server's latest description. An edit
+     made in Todoist meanwhile is kept, because the operation is re-applied on top of it.
+  3. Re-checks the link (`checkLink`, which ignores the link itself) against the fresh store, then
+     sends one `item_update` with the new description.
+- Link edits share a mutation scope, so rapid edits run one at a time and never lose each other.
+- Cost: 2 small requests per edit (pre-sync + command). Chosen over 1 because re-applying after the
+  write would already have overwritten a concurrent Todoist edit.
 
 ## Phase 4: Calendar integration
 
@@ -114,5 +124,5 @@ Pure functions with `bun test` coverage:
 | Load app            | 4             | 1 full sync + completed |
 | Navigate dates      | 2             | 0                       |
 | Reschedule/complete | 1 + 2 refetch | 1                       |
-| Add/remove edge     | n/a           | 1                       |
+| Add/remove edge     | n/a           | 2 (pre-sync + command)  |
 | Refresh             | 2+            | 1 small delta           |

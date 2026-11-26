@@ -190,10 +190,12 @@ function apply(cmd: SyncCommand): CommandStatus {
     t.checked = false;
     t.completed_at = null;
   } else {
-    const { due, duration } = cmd.args as {
+    const { due, duration, description } = cmd.args as {
       due?: { date: string } | null;
       duration?: Task["duration"];
+      description?: string;
     };
+    if (description !== undefined) t.description = description;
     if (due !== undefined)
       t.due = due ? { is_recurring: false, date: due.date } : null;
     if (duration !== undefined) t.duration = duration;

@@ -31,6 +31,8 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Dependencies view** (`/graph`, "Dependencies" in the toolbar): a per-project graph of which tasks
   block which. Blocked, ready and done states, cross-project tasks as dashed ghost nodes, red warnings
   for tasks scheduled before their blocker finishes, and "Add task…" to pin unlinked tasks to the view.
+  Drag from a task's right edge to another task to link them; select a link and press Delete to remove
+  it. Cycles, subtasks and recurring tasks are rejected.
   Dependencies live in each task's description (see below).
 - **Mock mode** with in-memory sample data, for trying the app without a Todoist account.
 

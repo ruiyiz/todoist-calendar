@@ -265,7 +265,19 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   height: 100%; display: grid; place-items: center; color: var(--muted); padding: 24px; text-align: center;
 }
 .react-flow { --xy-background-color: var(--bg); }
-.react-flow__handle { opacity: 0; pointer-events: none; }
+.gnode .react-flow__handle {
+  width: 10px; height: 10px; background: var(--muted); border: 2px solid var(--surface); opacity: 0;
+}
+.gnode:hover .react-flow__handle.connectable,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto { opacity: 1; }
+.react-flow__handle.connectingto.valid { background: #299438; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--text); stroke-width: 2.5; }
+.graph-hint { padding: 6px 16px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); }
+.graph-notice {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10;
+  background: var(--text); color: var(--bg); padding: 6px 12px; border-radius: 6px; box-shadow: var(--shadow);
+}
 .react-flow__edge-text { fill: var(--text); font-size: 11px; }
 .react-flow__edge-textbg { fill: var(--bg); }
 

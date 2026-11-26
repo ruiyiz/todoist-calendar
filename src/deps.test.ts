@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { Task } from "./server/todoist";
 import {
   buildGraph,
+  checkLink,
   linkError,
+  linkedDescription,
   parseBlockers,
   violations,
   wouldCycle,
@@ -236,5 +238,72 @@ describe("violations", () => {
   test("undated ends never violate", () => {
     expect(check({ due: null }, { due: allDay("2026-11-26") })).toBe(false);
     expect(check({ due: allDay("2026-11-27") }, { due: null })).toBe(false);
+  });
+});
+
+describe("linkedDescription", () => {
+  const items = store(
+    task("a", { content: "Alpha" }),
+    task("b", { content: "Beta", description: "Notes" }),
+    task("c", {
+      description: writeBlockers("Keep me", [{ id: "a", title: "Old name" }]),
+    }),
+  );
+
+  test("adds a link below user text", () => {
+    expect(linkedDescription(items, { op: "add", from: "a", to: "b" })).toBe(
+      `Notes\n\n---\n\nBlocked by:\n\n- [Alpha](${url("a")})`,
+    );
+  });
+
+  test("adding an existing link changes nothing but stale titles", () => {
+    const out = linkedDescription(items, { op: "add", from: "a", to: "c" });
+    expect(parseBlockers(out!)).toEqual([{ id: "a", title: "Alpha" }]);
+    const fresh = store(
+      task("a", { content: "Alpha" }),
+      task("c", { description: out! }),
+    );
+    expect(
+      linkedDescription(fresh, { op: "add", from: "a", to: "c" }),
+    ).toBeNull();
+  });
+
+  test("removing the last link restores the user text", () => {
+    expect(linkedDescription(items, { op: "remove", from: "a", to: "c" })).toBe(
+      "Keep me",
+    );
+  });
+
+  test("removing a missing link is a no-op", () => {
+    expect(
+      linkedDescription(items, { op: "remove", from: "zz", to: "b" }),
+    ).toBeNull();
+  });
+
+  test("throws for an unknown dependent", () => {
+    expect(() =>
+      linkedDescription(items, { op: "add", from: "a", to: "nope" }),
+    ).toThrow();
+  });
+});
+
+describe("checkLink", () => {
+  // a -> b already stored, as after an optimistic add
+  const items = store(
+    task("a"),
+    task("b", { description: blockedBy("a") }),
+    task("c", { description: blockedBy("b") }),
+  );
+
+  test("ignores the link being checked", () => {
+    expect(checkLink(items, "a", "b")).toBeNull();
+  });
+
+  test("still catches cycles through other links", () => {
+    expect(checkLink(items, "c", "a")).toBe("cycle");
+  });
+
+  test("reports a missing dependent", () => {
+    expect(checkLink(items, "a", "nope")).toBe("missing");
   });
 });

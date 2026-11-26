@@ -182,3 +182,54 @@ export function violations(g: Graph, items: Map<string, Task>) {
     return end.at !== null && !!dt && dt.getTime() < end.at;
   });
 }
+
+export type LinkOp = { op: "add" | "remove"; from: string; to: string };
+
+// The dependent's description after applying op, or null when nothing changes.
+// Titles of blockers still in the store are refreshed.
+export function linkedDescription(
+  items: Map<string, Task>,
+  { op, from, to }: LinkOp,
+): string | null {
+  const t = items.get(to);
+  if (!t) throw new Error("Task not found");
+  const current = parseBlockers(t.description).map((b) => ({
+    id: b.id,
+    title: items.get(b.id)?.content ?? b.title,
+  }));
+  const next =
+    op === "add"
+      ? [...current, { id: from, title: items.get(from)?.content ?? from }]
+      : current.filter((b) => b.id !== from);
+  const description = writeBlockers(t.description, next);
+  return description === t.description ? null : description;
+}
+
+// linkError against the store as if from -> to did not exist yet, so an
+// optimistically applied link doesn't count as a duplicate of itself.
+export function checkLink(
+  items: Map<string, Task>,
+  from: string,
+  to: string,
+): LinkError | null {
+  const t = items.get(to);
+  if (!t) return "missing";
+  const without = new Map(items);
+  without.set(to, {
+    ...t,
+    description: writeBlockers(
+      t.description,
+      parseBlockers(t.description).filter((b) => b.id !== from),
+    ),
+  });
+  return linkError(buildGraph(without), without, from, to);
+}
+
+export const LINK_ERROR: Record<LinkError, string> = {
+  self: "A task can't block itself.",
+  missing: "That task isn't available.",
+  subtask: "Only top-level tasks can have dependencies.",
+  recurring: "Recurring tasks can't have dependencies.",
+  duplicate: "Those tasks are already linked.",
+  cycle: "That link would create a cycle.",
+};

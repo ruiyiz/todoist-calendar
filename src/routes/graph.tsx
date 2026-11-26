@@ -6,7 +6,9 @@ import {
   ReactFlow,
   Background,
   Controls,
+  type Connection,
   type Edge as FlowEdge,
+  type EdgeChangeset,
   type Node,
   type NodeProps,
   useNodesInitialized,
@@ -14,10 +16,16 @@ import {
 } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css?url";
 import { format, parseISO } from "date-fns";
-import { useEffect, useMemo, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
-import { useStore } from "../data";
-import { buildGraph, taskUrl, violations } from "../deps";
+import { useLinkEdit, useStore } from "../data";
+import {
+  LINK_ERROR,
+  buildGraph,
+  linkError,
+  taskUrl,
+  violations,
+} from "../deps";
 import {
   NODE_H,
   NODE_W,
@@ -94,7 +102,12 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
         .filter(Boolean)
         .join("\n")}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle
+        type="target"
+        position={Position.Left}
+        isConnectable={view.kind !== "done"}
+        isConnectableStart={false}
+      />
       <div className="gnode__title">{view.title}</div>
       <div className="gnode__meta">
         <span
@@ -129,7 +142,12 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
           ↗
         </a>
       )}
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <Handle
+        type="source"
+        position={Position.Right}
+        isConnectable={view.kind !== "done"}
+        isConnectableEnd={false}
+      />
     </div>
   );
 }
@@ -217,6 +235,43 @@ function GraphPage() {
     [shape],
   );
 
+  const link = useLinkEdit();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const validLink = (from: string | null, to: string | null) =>
+    !!from && !!to && !!items && !!graph && !linkError(graph, items, from, to);
+
+  const onConnect = ({ source, target }: Connection) => {
+    if (!items || !graph) return;
+    const err = linkError(graph, items, source, target);
+    if (err) return setNotice(LINK_ERROR[err]);
+    link.mutate(
+      { op: "add", from: source, to: target },
+      { onError: (e) => setNotice(`Couldn't add link: ${e.message}`) },
+    );
+  };
+
+  const removeLink = (edgeId: string) => {
+    const [from, to] = edgeId.split(">");
+    setSelected(null);
+    link.mutate(
+      { op: "remove", from, to },
+      { onError: (e) => setNotice(`Couldn't remove link: ${e.message}`) },
+    );
+  };
+
+  const onEdgesChange = (changes: EdgeChangeset) => {
+    for (const c of changes.toArray())
+      if (c.type === "select")
+        setSelected((cur) => (c.selected ? c.id : cur === c.id ? null : cur));
+  };
+
   const setPins = (next: string[]) =>
     navigate({
       search: (prev) => ({ ...prev, pins: next.length ? next : undefined }),
@@ -226,6 +281,7 @@ function GraphPage() {
     id: v.id,
     type: "task",
     position: positions.get(v.id) ?? { x: 0, y: 0 },
+    selectable: false,
     width: NODE_W,
     height: NODE_H,
     data: {
@@ -241,6 +297,7 @@ function GraphPage() {
     id: `${e.from}>${e.to}`,
     source: e.from,
     target: e.to,
+    selected: `${e.from}>${e.to}` === selected,
     ...edgeStyle(e),
   }));
 
@@ -283,9 +340,12 @@ function GraphPage() {
               </option>
             ))}
           </select>
-          {store.isFetching && <span className="spinner" />}
+          {(store.isFetching || link.isPending) && <span className="spinner" />}
         </div>
         <div className="toolbar__right">
+          {selected && (
+            <button onClick={() => removeLink(selected)}>Remove link</button>
+          )}
           <span className="graph-counts">
             {counts.blocked} blocked
             {counts.violated > 0 && (
@@ -314,7 +374,16 @@ function GraphPage() {
         </div>
       </header>
       {store.error && <div className="error">{store.error.message}</div>}
+      <div className="graph-hint">
+        Drag from a task's right edge to another task: the first blocks the
+        second. Select a link and press Delete to remove it.
+      </div>
       <div className="graph-canvas">
+        {notice && (
+          <div className="graph-notice" role="status">
+            {notice}
+          </div>
+        )}
         {view.nodes.length ? (
           <ReactFlow
             key={projectId}
@@ -322,8 +391,21 @@ function GraphPage() {
             edges={edges}
             nodeTypes={nodeTypes}
             nodesDraggable={false}
-            nodesConnectable={false}
-            elementsSelectable={false}
+            onConnect={onConnect}
+            isValidConnection={(c) => validLink(c.source, c.target)}
+            onConnectEnd={(_, st) => {
+              if (st.isValid !== false || !st.fromNode || !st.toNode) return;
+              const err =
+                items && graph
+                  ? linkError(graph, items, st.fromNode.id, st.toNode.id)
+                  : null;
+              if (err) setNotice(LINK_ERROR[err]);
+            }}
+            connectionRadius={40}
+            onEdgesChange={onEdgesChange}
+            onEdgesDelete={(es) => es.forEach((e) => removeLink(e.id))}
+            deleteKeyCode={["Backspace", "Delete"]}
+            onPaneClick={() => setSelected(null)}
             fitView
             fitViewOptions={FIT}
             minZoom={0.2}

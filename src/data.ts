@@ -14,6 +14,7 @@ import {
   type Task,
 } from "./server/todoist";
 import { applyMove, taskDay, ymd, type Move } from "./lib";
+import { LINK_ERROR, checkLink, linkedDescription, type LinkOp } from "./deps";
 import {
   dueArg,
   failures,
@@ -97,25 +98,38 @@ export function useCompleted(start: Date, end: Date, enabled: boolean) {
   });
 }
 
+type CommandSpec<V> = {
+  build: (v: V, store: Store) => Command[];
+  touched: (v: V) => string[];
+  patch: (items: Map<string, Task>, v: V) => void;
+  onSettled?: (qc: QueryClient) => void;
+  // Sync before building commands so they apply to the server's latest state.
+  presync?: boolean;
+  // Mutations sharing a scope run one at a time.
+  scope?: string;
+};
+
 // Optimistically patch the store, send commands, and on failure restore only
 // the items the patch touched (unless the server delta already replaced them).
-function useCommand<V>(
-  build: (v: V) => Command[],
-  touched: (v: V) => string[],
-  patch: (items: Map<string, Task>, v: V) => void,
-  onSettled?: (qc: QueryClient) => void,
-) {
+function useCommand<V>(spec: CommandSpec<V>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: V) => runCommands(qc, build(v)),
+    scope: spec.scope ? { id: spec.scope } : undefined,
+    mutationFn: async (v: V) => {
+      if (spec.presync) await runCommands(qc, []);
+      const store = qc.getQueryData<Store>(storeKey);
+      if (!store) throw new Error("Tasks are not loaded yet");
+      const commands = spec.build(v, store);
+      if (commands.length) await runCommands(qc, commands);
+    },
     onMutate: async (v: V) => {
       await qc.cancelQueries({ queryKey: storeKey });
       const prev = qc.getQueryData<Store>(storeKey);
       if (!prev) return;
       const items = new Map(prev.items);
-      patch(items, v);
+      spec.patch(items, v);
       qc.setQueryData<Store>(storeKey, { ...prev, items });
-      const ids = touched(v);
+      const ids = spec.touched(v);
       return {
         ids,
         before: ids.map((id) => prev.items.get(id)),
@@ -136,7 +150,7 @@ function useCommand<V>(
         return { ...s, items };
       });
     },
-    onSettled: () => onSettled?.(qc),
+    onSettled: () => spec.onSettled?.(qc),
   });
 }
 
@@ -150,8 +164,8 @@ const durationArg = (minutes: number | null) =>
   minutes ? { amount: minutes, unit: "minute" as const } : null;
 
 export function useReschedule() {
-  return useCommand<RescheduleVars>(
-    ({ task, move, durationMinutes }) => {
+  return useCommand<RescheduleVars>({
+    build: ({ task, move, durationMinutes }) => {
       const args: Record<string, unknown> = {
         id: task.id,
         due: dueArg(task, move),
@@ -160,8 +174,8 @@ export function useReschedule() {
         args.duration = durationArg(durationMinutes);
       return [{ type: "item_update", args }];
     },
-    ({ task }) => [task.id],
-    (items, { task, move, durationMinutes }) => {
+    touched: ({ task }) => [task.id],
+    patch: (items, { task, move, durationMinutes }) => {
       const moved = applyMove(task, move);
       items.set(
         task.id,
@@ -170,16 +184,41 @@ export function useReschedule() {
           : { ...moved, duration: durationArg(durationMinutes) },
       );
     },
-  );
+  });
 }
 
 export function useComplete() {
-  return useCommand<Task>(
-    (task) => [{ type: "item_close", args: { id: task.id } }],
-    (task) => [task.id],
-    (items, task) => items.delete(task.id),
-    (qc) => qc.invalidateQueries({ queryKey: completedKey }),
-  );
+  return useCommand<Task>({
+    build: (task) => [{ type: "item_close", args: { id: task.id } }],
+    touched: (task) => [task.id],
+    patch: (items, task) => items.delete(task.id),
+    onSettled: (qc) => qc.invalidateQueries({ queryKey: completedKey }),
+  });
+}
+
+// Add or remove one "blocked by" link. Syncs first so the block is rewritten
+// on top of the latest description, and re-checks the link against it.
+export function useLinkEdit() {
+  return useCommand<LinkOp>({
+    presync: true,
+    scope: "links",
+    build: (op, { items }) => {
+      if (op.op === "add") {
+        const err = checkLink(items, op.from, op.to);
+        if (err) throw new Error(LINK_ERROR[err]);
+      }
+      // The optimistic patch may already hold this text, so always send it.
+      const description =
+        linkedDescription(items, op) ?? items.get(op.to)!.description;
+      return [{ type: "item_update", args: { id: op.to, description } }];
+    },
+    touched: (op) => [op.to],
+    patch: (items, op) => {
+      const description = linkedDescription(items, op);
+      const t = items.get(op.to);
+      if (t && description !== null) items.set(op.to, { ...t, description });
+    },
+  });
 }
 
 export function useReopen() {
