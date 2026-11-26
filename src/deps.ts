@@ -71,6 +71,7 @@ export type EdgeState = "active" | "done" | "invalid";
 export type Edge = {
   from: string;
   to: string;
+  title: string;
   state: EdgeState;
   reason?: InvalidReason;
 };
@@ -106,12 +107,12 @@ export function buildGraph(items: Map<string, Task>): Graph {
     const blockers = parseBlockers(t.description);
     if (!blockers.length) continue;
     const toProblem = nodeProblem(t);
-    for (const { id } of blockers) {
+    for (const { id, title } of blockers) {
       const b = items.get(id);
       const reason: InvalidReason | undefined =
         id === t.id ? "self" : (toProblem ?? (b && nodeProblem(b)));
       const state: EdgeState = reason ? "invalid" : b ? "active" : "done";
-      const e: Edge = { from: id, to: t.id, state, reason };
+      const e: Edge = { from: id, to: t.id, title, state, reason };
       g.edges.push(e);
       push(g.in, t.id, e);
       push(g.out, id, e);

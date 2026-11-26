@@ -28,6 +28,10 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Toolbar toggles** for completed tasks, weekends, and which projects show in the calendar.
 - **Complete or reopen** a task by clicking its circle; open it in Todoist with the arrow.
 - **Light and dark themes** that follow the system setting.
+- **Dependencies view** (`/graph`, "Dependencies" in the toolbar): a per-project graph of which tasks
+  block which. Blocked, ready and done states, cross-project tasks as dashed ghost nodes, red warnings
+  for tasks scheduled before their blocker finishes, and "Add task…" to pin unlinked tasks to the view.
+  Dependencies live in each task's description (see below).
 - **Mock mode** with in-memory sample data, for trying the app without a Todoist account.
 
 ## Getting started
@@ -93,16 +97,35 @@ Recurring tasks are not draggable, since setting a fixed date would drop the rec
 | --- | -------------------- |
 | `[` | Show or hide sidebar |
 
+## Dependencies
+
+A task lists what blocks it in a block at the end of its Todoist description:
+
+```md
+---
+
+Blocked by:
+
+- [Write spec](https://app.todoist.com/app/task/6Xabc123)
+```
+
+Only top-level, non-recurring tasks take part. A blocker that is completed or deleted counts as done.
+You can edit the block by hand in Todoist; the app rewrites only that block and leaves the rest of the
+description alone. See `docs/dependency-graph.md` for the full design.
+
 ## Project layout
 
 ```
 src/
   routes/index.tsx     Calendar page: toolbar, views, drag and drop wiring
+  routes/graph.tsx     Dependencies page: per-project graph (React Flow + dagre)
   components/          MonthView, WeekView, Sidebar, TaskCard, ProjectFilter, Droppable
   server/todoist.ts    Server functions that proxy the Todoist API (sync and completed tasks)
   server/mock.ts       Sample data for TODOIST_MOCK=1
   data.ts              TanStack Query hooks over the synced store, optimistic sync commands
   store.ts             Sync merge, due date normalization, command arguments
+  deps.ts              "Blocked by" parsing and writing, graph, cycle and schedule checks
+  graphView.ts         Per-project graph view and layout
   lib.ts               Date ranges, drop target parsing, move resolution
   styles.css           All styles, themed with CSS custom properties
 ```

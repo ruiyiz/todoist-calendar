@@ -1,0 +1,345 @@
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  Background,
+  Controls,
+  type Edge as FlowEdge,
+  type Node,
+  type NodeProps,
+  useNodesInitialized,
+  useReactFlow,
+} from "@xyflow/react";
+import flowCss from "@xyflow/react/dist/style.css?url";
+import { format, parseISO } from "date-fns";
+import { useEffect, useMemo, type CSSProperties } from "react";
+import { z } from "zod";
+import { useStore } from "../data";
+import { buildGraph, taskUrl, violations } from "../deps";
+import {
+  NODE_H,
+  NODE_W,
+  layout,
+  projectView,
+  type ViewEdge,
+  type ViewNode,
+} from "../graphView";
+import { colorHex, orderedProjects, taskDateTime } from "../lib";
+import type { Project, Task } from "../server/todoist";
+
+const search = z.object({
+  project: z.string().optional().catch(undefined),
+  pins: z.array(z.string()).optional().catch(undefined),
+});
+
+export const Route = createFileRoute("/graph")({
+  validateSearch: search,
+  ssr: false,
+  head: () => ({ links: [{ rel: "stylesheet", href: flowCss }] }),
+  component: GraphPage,
+});
+
+type NodeData = {
+  view: ViewNode;
+  project?: Project;
+  onUnpin?: () => void;
+};
+type TaskFlowNode = Node<NodeData, "task">;
+
+const REASON = {
+  self: "blocks itself",
+  subtask: "subtasks can't have dependencies",
+  recurring: "recurring tasks can't have dependencies",
+};
+const SHORT = { self: "self", subtask: "subtask", recurring: "recurring" };
+
+function dueText(t: Task) {
+  if (!t.due) return null;
+  const dt = taskDateTime(t);
+  return dt
+    ? format(dt, "MMM d, HH:mm")
+    : format(parseISO(t.due.date), "MMM d");
+}
+
+function TaskNode({ data }: NodeProps<TaskFlowNode>) {
+  const { view, project, onUnpin } = data;
+  const due = view.task && dueText(view.task);
+  const status =
+    view.kind === "done" ? "Done" : view.blocked ? "Blocked" : "Ready";
+  return (
+    <div
+      className={[
+        "gnode",
+        `gnode--${view.kind}`,
+        view.blocked && "gnode--blocked",
+        view.violated && "gnode--violated",
+        view.invalid && "gnode--invalid",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={
+        {
+          "--project": colorHex(project?.color),
+          width: NODE_W,
+          height: NODE_H,
+        } as CSSProperties
+      }
+      title={[
+        view.title,
+        view.violated && "Scheduled before a blocker finishes",
+        view.invalid && `Invalid link: ${REASON[view.invalid]}`,
+      ]
+        .filter(Boolean)
+        .join("\n")}
+    >
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <div className="gnode__title">{view.title}</div>
+      <div className="gnode__meta">
+        <span
+          className={`gnode__status gnode__status--${status.toLowerCase()}`}
+        >
+          {status}
+        </span>
+        {due && <span>{due}</span>}
+        {view.violated && <span className="gnode__warn">⚠ early</span>}
+        {view.invalid && <span className="gnode__warn">invalid</span>}
+        {view.kind === "ghost" && project && (
+          <span className="gnode__project">{project.name}</span>
+        )}
+      </div>
+      {onUnpin && (
+        <button
+          className="gnode__unpin nodrag nopan"
+          onClick={onUnpin}
+          aria-label="Unpin"
+        >
+          ×
+        </button>
+      )}
+      {view.kind !== "done" && (
+        <a
+          className="gnode__open nodrag nopan"
+          href={taskUrl(view.id)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open in Todoist"
+        >
+          ↗
+        </a>
+      )}
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+    </div>
+  );
+}
+
+const nodeTypes = { task: TaskNode };
+
+const FIT = { padding: 32, maxZoom: 1 };
+
+// Refit once nodes are measured and whenever the graph's shape changes.
+function AutoFit({ shape }: { shape: string }) {
+  const rf = useReactFlow();
+  const ready = useNodesInitialized();
+  useEffect(() => {
+    if (ready) rf.fitView(FIT);
+  }, [ready, shape]);
+  return null;
+}
+
+const WARN = "#d1453b";
+const arrow = (color?: string) => ({ type: MarkerType.ArrowClosed, color });
+
+function edgeStyle(e: ViewEdge): Partial<FlowEdge> {
+  if (e.state === "invalid")
+    return {
+      className: "gedge gedge--invalid",
+      label: e.reason ? SHORT[e.reason] : "invalid",
+      markerEnd: arrow(WARN),
+    };
+  if (e.state === "done")
+    return { className: "gedge gedge--done", markerEnd: arrow() };
+  if (e.violated)
+    return {
+      className: "gedge gedge--violated",
+      label: "too early",
+      markerEnd: arrow(WARN),
+    };
+  return { className: "gedge", markerEnd: arrow() };
+}
+
+function GraphPage() {
+  const { project, pins = [] } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const store = useStore();
+  const items = store.data?.items;
+  const projects = store.data?.projects;
+
+  const graph = useMemo(() => (items ? buildGraph(items) : null), [items]);
+  const violated = useMemo(
+    () => new Set(graph && items ? violations(graph, items) : []),
+    [graph, items],
+  );
+  const ordered = useMemo(
+    () => (projects ? orderedProjects(projects) : []),
+    [projects],
+  );
+  const projectId = useMemo(() => {
+    if (project && projects?.has(project)) return project;
+    const dependents = new Map<string, number>();
+    for (const e of graph?.edges ?? []) {
+      const pid = items?.get(e.to)?.project_id;
+      if (pid) dependents.set(pid, (dependents.get(pid) ?? 0) + 1);
+    }
+    const busiest = [...dependents].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return busiest ?? ordered[0]?.project.id;
+  }, [project, projects, graph, items, ordered]);
+
+  const view = useMemo(
+    () =>
+      items && graph && projectId
+        ? projectView(items, graph, projectId, pins, violated)
+        : { nodes: [], edges: [] },
+    [items, graph, projectId, pins.join(","), violated],
+  );
+
+  const shape =
+    view.nodes.map((n) => n.id).join(",") +
+    "|" +
+    view.edges.map((e) => `${e.from}>${e.to}`).join(",");
+  const positions = useMemo(
+    () =>
+      layout(
+        view.nodes.map((n) => n.id),
+        view.edges,
+      ),
+    [shape],
+  );
+
+  const setPins = (next: string[]) =>
+    navigate({
+      search: (prev) => ({ ...prev, pins: next.length ? next : undefined }),
+    });
+
+  const nodes: TaskFlowNode[] = view.nodes.map((v) => ({
+    id: v.id,
+    type: "task",
+    position: positions.get(v.id) ?? { x: 0, y: 0 },
+    width: NODE_W,
+    height: NODE_H,
+    data: {
+      view: v,
+      project: v.task && projects?.get(v.task.project_id),
+      onUnpin:
+        v.pinned && !view.edges.some((e) => e.from === v.id || e.to === v.id)
+          ? () => setPins(pins.filter((p) => p !== v.id))
+          : undefined,
+    },
+  }));
+  const edges: FlowEdge[] = view.edges.map((e) => ({
+    id: `${e.from}>${e.to}`,
+    source: e.from,
+    target: e.to,
+    ...edgeStyle(e),
+  }));
+
+  const shown = new Set(view.nodes.map((n) => n.id));
+  const pinnable = useMemo(
+    () =>
+      [...(items?.values() ?? [])]
+        .filter(
+          (t) =>
+            t.project_id === projectId &&
+            !t.parent_id &&
+            !t.due?.is_recurring &&
+            !shown.has(t.id),
+        )
+        .sort((a, b) => a.child_order - b.child_order),
+    [items, projectId, shape],
+  );
+  const counts = {
+    blocked: view.nodes.filter((n) => n.kind === "local" && n.blocked).length,
+    violated: view.nodes.filter((n) => n.violated).length,
+  };
+
+  return (
+    <div className="graph-page">
+      <header className="toolbar">
+        <div className="toolbar__nav">
+          <Link to="/" className="button-link">
+            ‹ Calendar
+          </Link>
+          <h1>Dependencies</h1>
+          <select
+            className="graph-select"
+            value={projectId ?? ""}
+            onChange={(e) => navigate({ search: { project: e.target.value } })}
+            aria-label="Project"
+          >
+            {ordered.map(({ project: p, path }) => (
+              <option key={p.id} value={p.id}>
+                {path}
+              </option>
+            ))}
+          </select>
+          {store.isFetching && <span className="spinner" />}
+        </div>
+        <div className="toolbar__right">
+          <span className="graph-counts">
+            {counts.blocked} blocked
+            {counts.violated > 0 && (
+              <span className="gnode__warn">
+                {" "}
+                · {counts.violated} scheduled too early
+              </span>
+            )}
+          </span>
+          <select
+            className="graph-select"
+            value=""
+            onChange={(e) =>
+              e.target.value && setPins([...pins, e.target.value])
+            }
+            aria-label="Add task to graph"
+            disabled={!pinnable.length}
+          >
+            <option value="">Add task…</option>
+            {pinnable.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.content}
+              </option>
+            ))}
+          </select>
+        </div>
+      </header>
+      {store.error && <div className="error">{store.error.message}</div>}
+      <div className="graph-canvas">
+        {view.nodes.length ? (
+          <ReactFlow
+            key={projectId}
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            fitView
+            fitViewOptions={FIT}
+            minZoom={0.2}
+          >
+            <AutoFit shape={shape} />
+            <Background gap={24} />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        ) : (
+          <div className="graph-empty">
+            {store.data
+              ? "No dependencies in this project yet. Add tasks with “Add task…” to see them here."
+              : "Loading…"}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

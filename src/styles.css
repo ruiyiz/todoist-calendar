@@ -247,3 +247,54 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .sidebar__resize { display: none; }
   .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
 }
+
+/* Dependency graph */
+.button-link {
+  color: inherit; text-decoration: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+}
+.button-link:hover { background: var(--muted-surface); }
+.graph-page { display: flex; flex-direction: column; height: 100vh; }
+.graph-canvas { flex: 1; min-height: 0; position: relative; }
+.graph-select {
+  font: inherit; color: inherit; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; max-width: 260px;
+}
+.graph-counts { color: var(--muted); }
+.graph-empty {
+  height: 100%; display: grid; place-items: center; color: var(--muted); padding: 24px; text-align: center;
+}
+.react-flow { --xy-background-color: var(--bg); }
+.react-flow__handle { opacity: 0; pointer-events: none; }
+.react-flow__edge-text { fill: var(--text); font-size: 11px; }
+.react-flow__edge-textbg { fill: var(--bg); }
+
+.gnode {
+  pointer-events: auto;
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 8px 26px 8px 10px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-left: 4px solid var(--project); border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.gnode__title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gnode__meta { display: flex; gap: 8px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.gnode__status--ready { color: #299438; }
+.gnode__status--blocked { color: #eb8909; }
+.gnode__warn { color: #d1453b; }
+.gnode__project { overflow: hidden; text-overflow: ellipsis; }
+.gnode--ghost { background: var(--muted-surface); border-style: dashed; border-left-style: solid; }
+.gnode--done { opacity: 0.5; border-style: dashed; border-left-style: solid; }
+.gnode--done .gnode__title { text-decoration: line-through; }
+.gnode--violated { border-color: #d1453b; border-left-color: var(--project); }
+.gnode--invalid { outline: 1px dashed #d1453b; outline-offset: 2px; }
+.gnode__open, .gnode__unpin {
+  position: absolute; right: 6px; padding: 0 4px; border: 0; background: none;
+  color: var(--muted); text-decoration: none; line-height: 1.2;
+}
+.gnode__unpin { top: 4px; }
+.gnode__open { bottom: 4px; }
+.gnode__open:hover, .gnode__unpin:hover { color: var(--text); }
+
+.gedge--done .react-flow__edge-path { stroke-dasharray: 4 4; opacity: 0.45; }
+.gedge--invalid .react-flow__edge-path { stroke: #d1453b; stroke-dasharray: 4 4; }
+.gedge--violated .react-flow__edge-path { stroke: #d1453b; stroke-width: 2; }

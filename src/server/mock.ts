@@ -7,6 +7,7 @@ import type {
   SyncResponse,
   Task,
 } from "./todoist";
+import { writeBlockers } from "../deps";
 
 const d = (offset: number) => format(addDays(new Date(), offset), "yyyy-MM-dd");
 const at = (offset: number, hm: string) => `${d(offset)}T${hm}:00`;
@@ -151,6 +152,26 @@ export const tasks: Task[] = [
     duration: { amount: 30, unit: "minute" },
   },
 ];
+
+// Sample dependencies: same-project chain, cross-project ghosts, a completed
+// blocker (t12), a schedule violation (t1 before t4) and an invalid recurring link.
+const deps: Record<string, string[]> = {
+  t1: ["t6", "t4"],
+  t7: ["t1", "t12"],
+  t9: ["t7", "t2"],
+  t8: ["t3"],
+  t5: ["t2"],
+};
+for (const [id, blockers] of Object.entries(deps)) {
+  const t = tasks.find((x) => x.id === id)!;
+  t.description = writeBlockers(
+    t.description,
+    blockers.map((b) => ({
+      id: b,
+      title: tasks.find((x) => x.id === b)!.content,
+    })),
+  );
+}
 
 let version = 0;
 const changed = new Map<string, number>();

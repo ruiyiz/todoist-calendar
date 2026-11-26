@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   DndContext,
   DragOverlay,
@@ -224,6 +224,9 @@ function CalendarPage() {
                 reschedule.isPending) && <span className="spinner" />}
             </div>
             <div className="toolbar__right">
+              <Link to="/graph" className="button-link">
+                Dependencies
+              </Link>
               <ProjectFilter
                 projects={projects}
                 hidden={hidden ?? []}
