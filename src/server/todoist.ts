@@ -85,57 +85,53 @@ async function paginate<T>(
   return out;
 }
 
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const RESOURCES = ["items", "projects", "sections"];
 
-export const fetchTasks = createServerFn({ method: "GET" })
-  .validator(z.object({ start: dateStr, end: dateStr }))
-  .handler(async ({ data }) => {
-    if (MOCK) {
-      const live = mock.tasks.filter((t) => !t.checked);
-      return {
-        scheduled: live.filter((t) => t.due),
-        unscheduled: live.filter((t) => !t.due),
-      };
-    }
-    const [scheduled, unscheduled] = await Promise.all([
-      paginate<Task>("/tasks/filter", {
-        query: `due after: ${data.start} & due before: ${data.end}`,
-      }),
-      paginate<Task>("/tasks/filter", { query: "no date" }),
-    ]);
-    return { scheduled, unscheduled };
-  });
+export type SyncItem = Task & { is_deleted?: boolean };
+export type SyncProject = Project & {
+  is_deleted?: boolean;
+  is_archived?: boolean;
+};
+export type SyncSection = Section & {
+  is_deleted?: boolean;
+  is_archived?: boolean;
+};
 
-export const fetchProjects = createServerFn({ method: "GET" }).handler(() =>
-  MOCK ? mock.projects : paginate<Project>("/projects"),
-);
+export type CommandStatus = "ok" | { error: string; error_code?: number };
 
-export const fetchSections = createServerFn({ method: "GET" }).handler(() =>
-  MOCK ? mock.sections : paginate<Section>("/sections"),
-);
+export type SyncResponse = {
+  sync_token: string;
+  full_sync: boolean;
+  items?: SyncItem[];
+  projects?: SyncProject[];
+  sections?: SyncSection[];
+  sync_status?: Record<string, CommandStatus>;
+};
 
-export const rescheduleTask = createServerFn({ method: "POST" })
+const command = z.object({
+  type: z.enum(["item_update", "item_close", "item_uncomplete"]),
+  uuid: z.string(),
+  args: z.record(z.string(), z.unknown()),
+});
+
+export type SyncCommand = z.infer<typeof command>;
+
+export const sync = createServerFn({ method: "POST" })
   .validator(
-    z.object({
-      id: z.string(),
-      date: dateStr.nullable(),
-      datetime: z.string().nullable(),
-      durationMinutes: z.number().int().positive().nullable().optional(),
-    }),
+    z.object({ token: z.string(), commands: z.array(command).optional() }),
   )
-  .handler(async ({ data }) => {
-    const body: Record<string, unknown> = {};
-    if (data.datetime) body.due_datetime = data.datetime;
-    else if (data.date) body.due_date = data.date;
-    else body.due_string = "no date";
-    if (data.durationMinutes !== undefined) {
-      body.duration = data.durationMinutes;
-      body.duration_unit = data.durationMinutes ? "minute" : null;
-    }
-    if (MOCK) return mockReschedule(data);
-    return api<Task>(`/tasks/${data.id}`, {
+  .handler(async ({ data }): Promise<SyncResponse> => {
+    const commands = data.commands ?? [];
+    if (MOCK) return mock.sync(data.token, commands);
+    const body = new URLSearchParams({
+      sync_token: data.token,
+      resource_types: JSON.stringify(RESOURCES),
+    });
+    if (commands.length) body.set("commands", JSON.stringify(commands));
+    return api<SyncResponse>("/sync", {
       method: "POST",
-      body: JSON.stringify(body),
+      body,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
     });
   });
 
@@ -151,55 +147,3 @@ export const fetchCompleted = createServerFn({ method: "GET" })
       "items",
     );
   });
-
-export const reopenTask = createServerFn({ method: "POST" })
-  .validator(z.object({ id: z.string() }))
-  .handler(async ({ data }) => {
-    if (MOCK) {
-      const t = mock.tasks.find((x) => x.id === data.id);
-      if (t) {
-        t.checked = false;
-        t.completed_at = null;
-      }
-      return { ok: true };
-    }
-    await api(`/tasks/${data.id}/reopen`, { method: "POST" });
-    return { ok: true };
-  });
-
-export const completeTask = createServerFn({ method: "POST" })
-  .validator(z.object({ id: z.string() }))
-  .handler(async ({ data }) => {
-    if (MOCK) {
-      const t = mock.tasks.find((x) => x.id === data.id);
-      if (t) {
-        t.checked = true;
-        t.completed_at = new Date().toISOString();
-      }
-      return { ok: true };
-    }
-    await api(`/tasks/${data.id}/close`, { method: "POST" });
-    return { ok: true };
-  });
-
-function mockReschedule(data: {
-  id: string;
-  date: string | null;
-  datetime: string | null;
-  durationMinutes?: number | null;
-}) {
-  const t = mock.tasks.find((x) => x.id === data.id);
-  if (!t) throw new Error("not found");
-  t.due = data.date
-    ? {
-        ...(t.due ?? { is_recurring: false }),
-        date: data.date,
-        datetime: data.datetime,
-      }
-    : null;
-  if (data.durationMinutes !== undefined)
-    t.duration = data.durationMinutes
-      ? { amount: data.durationMinutes, unit: "minute" }
-      : null;
-  return t;
-}

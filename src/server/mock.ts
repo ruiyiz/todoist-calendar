@@ -1,5 +1,12 @@
 import { addDays, format } from "date-fns";
-import type { Project, Section, Task } from "./todoist";
+import type {
+  CommandStatus,
+  Project,
+  Section,
+  SyncCommand,
+  SyncResponse,
+  Task,
+} from "./todoist";
 
 const d = (offset: number) => format(addDays(new Date(), offset), "yyyy-MM-dd");
 const at = (offset: number, hm: string) => `${d(offset)}T${hm}:00`;
@@ -43,7 +50,7 @@ export const tasks: Task[] = [
     content: "Write quarterly review",
     project_id: "p2",
     priority: 4,
-    due: { date: d(0), datetime: at(0, "10:00"), is_recurring: false },
+    due: { date: at(0, "10:00"), is_recurring: false },
     duration: { amount: 90, unit: "minute" },
   },
   {
@@ -61,8 +68,7 @@ export const tasks: Task[] = [
     project_id: "p2",
     priority: 1,
     due: {
-      date: d(0),
-      datetime: at(0, "09:30"),
+      date: at(0, "09:30"),
       is_recurring: true,
       string: "every weekday at 9:30",
     },
@@ -141,7 +147,54 @@ export const tasks: Task[] = [
     content: "1:1 with manager",
     project_id: "p2",
     priority: 1,
-    due: { date: d(2), datetime: at(2, "14:00"), is_recurring: false },
+    due: { date: at(2, "14:00"), is_recurring: false },
     duration: { amount: 30, unit: "minute" },
   },
 ];
+
+let version = 0;
+const changed = new Map<string, number>();
+
+function touch(t: Task) {
+  changed.set(t.id, ++version);
+}
+
+function apply(cmd: SyncCommand): CommandStatus {
+  const t = tasks.find((x) => x.id === cmd.args.id);
+  if (!t) return { error: "Item not found" };
+  if (cmd.type === "item_close") {
+    t.checked = true;
+    t.completed_at = new Date().toISOString();
+  } else if (cmd.type === "item_uncomplete") {
+    t.checked = false;
+    t.completed_at = null;
+  } else {
+    const { due, duration } = cmd.args as {
+      due?: { date: string } | null;
+      duration?: Task["duration"];
+    };
+    if (due !== undefined)
+      t.due = due ? { is_recurring: false, date: due.date } : null;
+    if (duration !== undefined) t.duration = duration;
+  }
+  touch(t);
+  return "ok";
+}
+
+export function sync(token: string, commands: SyncCommand[]): SyncResponse {
+  const sync_status = Object.fromEntries(
+    commands.map((c) => [c.uuid, apply(c)]),
+  );
+  const full = token === "*";
+  const since = full ? 0 : Number(token);
+  return {
+    sync_token: String(version),
+    full_sync: full,
+    items: full
+      ? tasks.filter((t) => !t.checked)
+      : tasks.filter((t) => (changed.get(t.id) ?? 0) > since),
+    projects: full ? projects : [],
+    sections: full ? sections : [],
+    sync_status,
+  };
+}

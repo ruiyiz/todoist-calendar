@@ -8,6 +8,11 @@ Built with [TanStack Start](https://tanstack.com/start), [TanStack Query](https:
 [dnd-kit](https://dndkit.com) and React 19. Your API token stays on the server: the browser talks only to
 server functions, which proxy the [Todoist API v1](https://developer.todoist.com/api/v1/).
 
+Tasks, projects and sections come from the Todoist Sync API: one full sync on load, then small
+incremental syncs on window focus and every 60 seconds while the page is visible. Moving between dates
+makes no API calls. Each reschedule, complete or reopen is a single sync request that also brings back
+any other changes. Completed tasks still come from the REST completed endpoint.
+
 ## Features
 
 - **Three views:** month, two months side by side, and a week view with an all-day row and a time grid.
@@ -62,6 +67,7 @@ TODOIST_MOCK=1 bun run dev
 | `bun run build`     | Production build into `.output/`               |
 | `bun run start`     | Serve the production build                     |
 | `bun run typecheck` | Type check with `tsc`                          |
+| `bun test`          | Unit tests                                     |
 
 ## Configuration
 
@@ -93,9 +99,10 @@ Recurring tasks are not draggable, since setting a fixed date would drop the rec
 src/
   routes/index.tsx     Calendar page: toolbar, views, drag and drop wiring
   components/          MonthView, WeekView, Sidebar, TaskCard, ProjectFilter, Droppable
-  server/todoist.ts    Server functions that proxy the Todoist API
+  server/todoist.ts    Server functions that proxy the Todoist API (sync and completed tasks)
   server/mock.ts       Sample data for TODOIST_MOCK=1
-  data.ts              TanStack Query hooks and optimistic updates
+  data.ts              TanStack Query hooks over the synced store, optimistic sync commands
+  store.ts             Sync merge, due date normalization, command arguments
   lib.ts               Date ranges, drop target parsing, move resolution
   styles.css           All styles, themed with CSS custom properties
 ```

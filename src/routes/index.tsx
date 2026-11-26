@@ -107,17 +107,13 @@ function CalendarPage() {
   );
 
   const tasksQ = useTasks(start, end);
-  const projectsQ = useProjects();
-  const sectionsQ = useSections();
+  const projects = useProjects();
+  const sections = useSections();
   const completedQ = useCompleted(start, end, completed);
   const reschedule = useReschedule();
   const [active, setActive] = useState<Task | null>(null);
   const sidebar = useSidebarLayout();
 
-  const projects = useMemo(
-    () => new Map((projectsQ.data ?? []).map((p) => [p.id, p])),
-    [projectsQ.data],
-  );
   const byDay = useMemo(() => {
     const m = new Map<string, Task[]>();
     const hiddenSet = new Set(hidden);
@@ -195,7 +191,7 @@ function CalendarPage() {
           <Sidebar
             tasks={tasksQ.data?.unscheduled ?? []}
             projects={projects}
-            sections={sectionsQ.data ?? []}
+            sections={sections}
             onResize={sidebar.resize}
             onCollapse={sidebar.toggle}
           />

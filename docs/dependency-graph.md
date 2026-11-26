@@ -1,0 +1,105 @@
+# Task dependency graph
+
+Finish-to-start dependencies between top-level Todoist tasks, stored in the tasks themselves, with a
+per-project graph view and blocked/violation markers in the calendar. Performance and minimal Todoist
+API usage are primary constraints.
+
+## Decisions
+
+- Edges live in the dependent task's description, one direction only ("blocked by"). The reverse
+  direction is computed.
+- Top-level tasks only (`parent_id == null`). Recurring tasks are not allowed as nodes.
+- Finish-to-start only. No cycles.
+- Graph view is per project. Edges may cross projects; foreign tasks render as ghost nodes.
+- Schedule violations are warn-only in v1. No auto-shift.
+- Reads and writes move to the Sync API (phase 0). Calendar reschedules, complete and reopen become
+  sync commands.
+- Store refreshes on window focus and every 60s while the page is visible.
+
+## Description format
+
+```md
+<user's own description>
+
+---
+
+Blocked by:
+
+- [Write spec](https://app.todoist.com/app/task/6Xabc123)
+- [Get approval](https://app.todoist.com/app/task/6Ydef456)
+```
+
+The parser keys on the `Blocked by:` marker and the task ID in each URL. Link text is cosmetic and
+refreshed on every rewrite. Only this block is replaced on write; user text is never touched. An empty
+blocker list removes the block.
+
+A blocker that is completed or no longer exists counts as satisfied. Its edge renders dimmed and stays
+in the description until removed.
+
+## Phase 0: Sync API store
+
+Server (`src/server/todoist.ts`):
+
+- `sync({ token, commands? })` posts to `/api/v1/sync` with
+  `resource_types=["items","projects","sections"]` and returns the new `sync_token`, `full_sync`,
+  items, projects, sections, `sync_status` and `temp_id_mapping`.
+- Server stays stateless; the client holds `sync_token`.
+- `fetchCompleted` stays on the REST completed endpoint.
+- Mock mode emulates sync: full sync on `*`, deltas from a version counter, and applies commands.
+
+Client (`src/data.ts`):
+
+- Single `["store"]` query holding `{ token, items, projects, sections }` as maps. Deltas merge in;
+  deleted and checked items drop out.
+- Refetch on window focus and on a 60s interval while the page is visible. Date navigation costs no
+  API calls.
+- `useTasks(start, end)`, `useProjects`, `useSections` become selectors over the store and keep their
+  current return shapes.
+- Mutations send commands with the current token and merge the returned delta: one request per action.
+  - reschedule: `item_update` with `due` and `duration`
+  - complete: `item_close`
+  - reopen: `item_uncomplete`
+- Failures surface in `sync_status[uuid]` and roll back the optimistic patch.
+
+## Phase 1: Edge model (`src/deps.ts`)
+
+Pure functions with `bun test` coverage:
+
+- `parseBlockers(description): string[]`
+- `writeBlockers(description, blockers: { id, title }[]): string`
+- `buildGraph(items)`: `{ in, out, blocked, invalid }`. Invalid covers subtask endpoints, recurring
+  endpoints and dangling IDs.
+- `wouldCycle(graph, from, to)`
+- `violations(graph, items)`: same day is fine unless both tasks are timed and the dependent starts
+  before the blocker's start plus duration.
+
+## Phase 2: Graph route (read-only)
+
+- Dependencies: `@xyflow/react`, `@dagrejs/dagre`.
+- `/graph?project=<id>` with a project picker and a link from the calendar toolbar.
+- Nodes: the project's top-level, non-recurring tasks that have edges, plus tasks pinned via a search
+  picker. Cross-project endpoints render as dashed ghost nodes with a project tag.
+- Left-to-right dagre layout, memoized on graph shape.
+- Node shows title, due date, ready/blocked state and violation marker.
+
+## Phase 3: Edge editing
+
+- Drag from a node handle to another node to add an edge; select an edge and press Backspace to delete.
+- Guards: no subtasks, no recurring tasks, no self-edges, no cycles. Rejections show a toast.
+- Write: one `item_update` command on the dependent's description, combined with the delta sync.
+- If the delta shows the description changed, re-apply `writeBlockers` to the fresh text and resend.
+
+## Phase 4: Calendar integration
+
+- `TaskCard`: lock icon for unfinished blockers, red marker for violations.
+- Hover highlights visible blockers and dependents.
+
+## API budget
+
+| Action              | Before        | After                   |
+| ------------------- | ------------- | ----------------------- |
+| Load app            | 4             | 1 full sync + completed |
+| Navigate dates      | 2             | 0                       |
+| Reschedule/complete | 1 + 2 refetch | 1                       |
+| Add/remove edge     | n/a           | 1                       |
+| Refresh             | 2+            | 1 small delta           |
