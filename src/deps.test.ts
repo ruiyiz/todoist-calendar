@@ -3,9 +3,11 @@ import type { Task } from "./server/todoist";
 import {
   buildGraph,
   checkLink,
+  depsFor,
   linkError,
   linkedDescription,
   parseBlockers,
+  related,
   violations,
   wouldCycle,
   writeBlockers,
@@ -305,5 +307,54 @@ describe("checkLink", () => {
 
   test("reports a missing dependent", () => {
     expect(checkLink(items, "a", "nope")).toBe("missing");
+  });
+});
+
+describe("related", () => {
+  // a -> b -> c, gone(done) -> b, sub(invalid) -> c
+  const items = store(
+    task("a"),
+    task("b", { description: blockedBy("a", "gone") }),
+    task("c", { description: blockedBy("b", "sub") }),
+    task("sub", { parent_id: "a" }),
+    task("lone"),
+  );
+  const g = buildGraph(items);
+
+  test("direct blockers and dependents only", () => {
+    expect(Object.fromEntries(related(g, "b"))).toEqual({
+      a: "blocker",
+      gone: "blocker",
+      c: "dependent",
+      b: "self",
+    });
+  });
+
+  test("skips invalid links and unlinked tasks", () => {
+    expect(Object.fromEntries(related(g, "c"))).toEqual({
+      b: "blocker",
+      c: "self",
+    });
+    expect(related(g, "lone").size).toBe(0);
+  });
+
+  test("a completed blocker still finds its dependents", () => {
+    expect(related(g, "gone").get("b")).toBe("dependent");
+  });
+});
+
+describe("depsFor", () => {
+  test("caches per store and maps violations to dependents", () => {
+    const items = store(
+      task("b", { due: { date: "2026-11-27", is_recurring: false } }),
+      task("d", {
+        due: { date: "2026-11-26", is_recurring: false },
+        description: blockedBy("b"),
+      }),
+    );
+    const d = depsFor(items);
+    expect(depsFor(items)).toBe(d);
+    expect(Object.fromEntries(d.violated)).toEqual({ d: ["b"] });
+    expect(depsFor(new Map(items))).not.toBe(d);
   });
 });

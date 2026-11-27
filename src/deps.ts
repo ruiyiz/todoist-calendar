@@ -233,3 +233,38 @@ export const LINK_ERROR: Record<LinkError, string> = {
   duplicate: "Those tasks are already linked.",
   cycle: "That link would create a cycle.",
 };
+
+export type Role = "self" | "blocker" | "dependent";
+
+// The hovered task plus its direct, non-invalid blockers and dependents.
+export function related(g: Graph, id: string) {
+  const roles = new Map<string, Role>();
+  for (const e of g.in.get(id) ?? [])
+    if (e.state !== "invalid") roles.set(e.from, "blocker");
+  for (const e of g.out.get(id) ?? [])
+    if (e.state !== "invalid") roles.set(e.to, "dependent");
+  if (roles.size) roles.set(id, "self");
+  return roles;
+}
+
+export type Deps = {
+  graph: Graph;
+  // Dependent id -> blockers it is scheduled too early for.
+  violated: Map<string, string[]>;
+};
+
+const cache = new WeakMap<Map<string, Task>, Deps>();
+
+// One graph per store snapshot, shared by every caller.
+export function depsFor(items: Map<string, Task>): Deps {
+  let d = cache.get(items);
+  if (!d) {
+    const graph = buildGraph(items);
+    const violated = new Map<string, string[]>();
+    for (const e of violations(graph, items))
+      violated.set(e.to, [...(violated.get(e.to) ?? []), e.from]);
+    d = { graph, violated };
+    cache.set(items, d);
+  }
+  return d;
+}

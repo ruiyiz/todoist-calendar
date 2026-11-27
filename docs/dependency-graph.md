@@ -116,6 +116,10 @@ Pure functions with `bun test` coverage:
 
 - `TaskCard`: lock icon for unfinished blockers, red marker for violations.
 - Hover highlights visible blockers and dependents.
+- Done: the graph is built once per store snapshot (`depsFor`, cached by the items map) and shared by
+  every card and the graph page. Hover state lives outside React (`hover.ts`), so a hover re-renders
+  only the cards whose role changes; dimming the rest is a root attribute plus CSS. Highlights cover
+  direct links only, including completed blockers still shown in the calendar.
 
 ## API budget
 

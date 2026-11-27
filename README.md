@@ -34,6 +34,10 @@ any other changes. Completed tasks still come from the REST completed endpoint.
   Drag from a task's right edge to another task to link them; select a link and press Delete to remove
   it. Cycles, subtasks and recurring tasks are rejected.
   Dependencies live in each task's description (see below).
+- **Dependencies in the calendar**: a lock on tasks with unfinished blockers, a red border and lock when a
+  task is scheduled before a blocker finishes, and hovering a task outlines its direct blockers (amber)
+  and dependents (blue) while dimming the rest. The tooltip names the blockers. Warnings only; nothing is
+  moved automatically.
 - **Mock mode** with in-memory sample data, for trying the app without a Todoist account.
 
 ## Getting started
@@ -128,6 +132,7 @@ src/
   store.ts             Sync merge, due date normalization, command arguments
   deps.ts              "Blocked by" parsing and writing, graph, cycle and schedule checks
   graphView.ts         Per-project graph view and layout
+  hover.ts             Shared hover state for highlighting related calendar tasks
   lib.ts               Date ranges, drop target parsing, move resolution
   styles.css           All styles, themed with CSS custom properties
 ```

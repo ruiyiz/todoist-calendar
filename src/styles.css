@@ -160,6 +160,13 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   background: var(--surface);
 }
 .task:hover .task__open { opacity: 1; }
+.task__lock { display: inline-block; margin-right: 3px; vertical-align: -1px; color: var(--muted); }
+.task--violated, .task--violated:hover { border-color: #d1453b; border-left-color: var(--project); }
+.task--violated .task__lock { color: #d1453b; }
+:root[data-dep-hover] .task:not(.task--rel) { opacity: 0.35; }
+.task--self { box-shadow: inset 0 0 0 2px var(--muted); }
+.task--blocker { box-shadow: inset 0 0 0 2px #d98a1c; }
+.task--dependent { box-shadow: inset 0 0 0 2px #3b82d6; }
 
 .month-wrap { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .month__title { font-size: 14px; font-weight: 600; margin: 0; padding: 8px 10px; border-left: 1px solid var(--border); }

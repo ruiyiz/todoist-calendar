@@ -9,7 +9,8 @@ import {
   taskDateTime,
   taskKey,
 } from "../lib";
-import { useComplete, useReopen } from "../data";
+import { useComplete, useDeps, useReopen } from "../data";
+import { setHover, useHoverRole } from "../hover";
 
 type Props = {
   task: Task;
@@ -43,6 +44,20 @@ export function TaskCard({
   const complete = useComplete();
   const reopen = useReopen();
   const dt = taskDateTime(task);
+  const deps = useDeps();
+  const role = useHoverRole(task.id);
+  const g = deps?.graph;
+  const blockers = done
+    ? []
+    : (g?.in.get(task.id) ?? []).filter((e) => e.state === "active");
+  const early = done ? undefined : deps?.violated.get(task.id);
+  const titleOf = (id: string) =>
+    blockers.find((e) => e.from === id)?.title ?? id;
+  const notes = [
+    blockers.length > 0 &&
+      `Blocked by: ${blockers.map((e) => e.title).join(", ")}`,
+    early && `Scheduled before ${early.map(titleOf).join(", ")} finishes`,
+  ].filter(Boolean);
 
   return (
     <div
@@ -57,19 +72,24 @@ export function TaskCard({
         overlay && "task--overlay",
         recurring && "task--locked",
         done && "task--done",
+        early && "task--violated",
+        role && `task--rel task--${role}`,
       ]
         .filter(Boolean)
         .join(" ")}
       style={
         { "--project": colorHex(project?.color), ...style } as CSSProperties
       }
-      title={
+      onMouseEnter={overlay || !g ? undefined : () => setHover(g, task.id)}
+      onMouseLeave={overlay || !g ? undefined : () => setHover(null, null)}
+      title={[
         done
           ? `${task.content}\nCompleted ${new Date(task.completed_at!).toLocaleString()}. Click the circle to reopen.`
           : recurring
             ? `${task.content}\nRecurring (${task.due?.string}). Reschedule in Todoist.`
-            : task.content
-      }
+            : task.content,
+        ...notes,
+      ].join("\n")}
     >
       <button
         className="task__check"
@@ -79,7 +99,10 @@ export function TaskCard({
         onClick={() => (done ? reopen.mutate(task) : complete.mutate(task))}
       />
       <div className="task__body">
-        <span className="task__title">{task.content}</span>
+        <span className="task__title">
+          {blockers.length > 0 && <Lock />}
+          {task.content}
+        </span>
         {!compact && !dense && (
           <span className="task__meta">
             {showTime && dt && <span>{format(dt, "HH:mm")}</span>}
@@ -101,5 +124,25 @@ export function TaskCard({
         ↗
       </a>
     </div>
+  );
+}
+
+function Lock() {
+  return (
+    <svg
+      className="task__lock"
+      viewBox="0 0 12 12"
+      width="10"
+      height="10"
+      aria-label="Blocked"
+    >
+      <rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
+      <path
+        d="M4 5.5V4a2 2 0 0 1 4 0v1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+    </svg>
   );
 }

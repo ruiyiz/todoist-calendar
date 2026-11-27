@@ -14,7 +14,13 @@ import {
   type Task,
 } from "./server/todoist";
 import { applyMove, taskDay, ymd, type Move } from "./lib";
-import { LINK_ERROR, checkLink, linkedDescription, type LinkOp } from "./deps";
+import {
+  LINK_ERROR,
+  checkLink,
+  depsFor,
+  linkedDescription,
+  type LinkOp,
+} from "./deps";
 import {
   dueArg,
   failures,
@@ -79,6 +85,11 @@ const noProjects = new Map<string, Project>();
 
 export function useProjects() {
   return useStore().data?.projects ?? noProjects;
+}
+
+export function useDeps() {
+  const items = useStore().data?.items;
+  return items ? depsFor(items) : null;
 }
 
 export function useSections() {

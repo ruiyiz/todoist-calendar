@@ -19,13 +19,7 @@ import { format, parseISO } from "date-fns";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
 import { useLinkEdit, useStore } from "../data";
-import {
-  LINK_ERROR,
-  buildGraph,
-  linkError,
-  taskUrl,
-  violations,
-} from "../deps";
+import { LINK_ERROR, depsFor, linkError, taskUrl, violations } from "../deps";
 import {
   NODE_H,
   NODE_W,
@@ -194,7 +188,7 @@ function GraphPage() {
   const items = store.data?.items;
   const projects = store.data?.projects;
 
-  const graph = useMemo(() => (items ? buildGraph(items) : null), [items]);
+  const graph = useMemo(() => (items ? depsFor(items).graph : null), [items]);
   const violated = useMemo(
     () => new Set(graph && items ? violations(graph, items) : []),
     [graph, items],
