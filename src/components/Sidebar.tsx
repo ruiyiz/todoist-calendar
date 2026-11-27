@@ -302,6 +302,7 @@ export function Sidebar({
           task={t}
           project={projects.get(t.project_id)}
           hideProject
+          hideSubtask
         />
       )}
     />

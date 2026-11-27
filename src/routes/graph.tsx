@@ -32,6 +32,7 @@ import {
 import { colorHex, orderedProjects, taskDateTime } from "../lib";
 import { PageHeader, Workspace } from "../components/Shell";
 import { GraphPanel } from "../components/GraphPanel";
+import { SubtaskMark } from "../components/TaskCard";
 import type { Project, Task } from "../server/todoist";
 
 const search = z.object({
@@ -57,6 +58,7 @@ type NodeData = {
   view: ViewNode;
   project?: Project;
   focused: boolean;
+  parent?: string;
   onUnpin?: () => void;
 };
 type TaskFlowNode = Node<NodeData, "task">;
@@ -77,7 +79,7 @@ function dueText(t: Task) {
 }
 
 function TaskNode({ data }: NodeProps<TaskFlowNode>) {
-  const { view, project, onUnpin, focused } = data;
+  const { view, project, onUnpin, focused, parent } = data;
   const due = view.task && dueText(view.task);
   const status =
     view.kind === "done" ? "Done" : view.blocked ? "Blocked" : "Ready";
@@ -102,6 +104,7 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
       }
       title={[
         view.title,
+        parent && `Subtask of ${parent}`,
         view.violated && "Scheduled before a blocker finishes",
         view.invalid && `Invalid link: ${REASON[view.invalid]}`,
       ]
@@ -114,7 +117,10 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
         isConnectable={view.kind !== "done"}
         isConnectableStart={false}
       />
-      <div className="gnode__title">{view.title}</div>
+      <div className="gnode__title">
+        {parent && <SubtaskMark />}
+        {view.title}
+      </div>
       <div className="gnode__meta">
         <span
           className={`gnode__status gnode__status--${status.toLowerCase()}`}
@@ -321,6 +327,9 @@ function GraphPage() {
       view: v,
       project: v.task && projects?.get(v.task.project_id),
       focused: v.id === hovered || v.id === flash,
+      parent: v.task?.parent_id
+        ? (items?.get(v.task.parent_id)?.content ?? "another task")
+        : undefined,
       onUnpin: removable.has(v.id)
         ? () => setPins(pins.filter((p) => p !== v.id))
         : undefined,

@@ -9,7 +9,7 @@ import {
   taskDateTime,
   taskKey,
 } from "../lib";
-import { useComplete, useDeps, useReopen } from "../data";
+import { useComplete, useDeps, useReopen, useStore } from "../data";
 import { setHover, useHoverRole } from "../hover";
 
 type Props = {
@@ -29,6 +29,8 @@ type Props = {
   onHover?: (on: boolean) => void;
   accessory?: ReactNode;
   dim?: boolean;
+  // Inside the side panel's tree, where nesting already shows it.
+  hideSubtask?: boolean;
 };
 
 export function TaskCard({
@@ -46,6 +48,7 @@ export function TaskCard({
   onHover,
   accessory,
   dim,
+  hideSubtask,
 }: Props) {
   const done = isDone(task);
   const recurring = !!task.due?.is_recurring;
@@ -59,6 +62,11 @@ export function TaskCard({
   const reopen = useReopen();
   const dt = taskDateTime(task);
   const deps = useDeps();
+  const items = useStore().data?.items;
+  const parentId = hideSubtask ? null : task.parent_id;
+  const parent = parentId
+    ? (items?.get(parentId)?.content ?? "another task")
+    : null;
   const role = useHoverRole(task.id);
   const g = deps?.graph;
   const blockers = done
@@ -68,6 +76,7 @@ export function TaskCard({
   const titleOf = (id: string) =>
     blockers.find((e) => e.from === id)?.title ?? id;
   const notes = [
+    parent && `Subtask of ${parent}`,
     blockers.length > 0 &&
       `Blocked by: ${blockers.map((e) => e.title).join(", ")}`,
     early && `Scheduled before ${early.map(titleOf).join(", ")} finishes`,
@@ -135,6 +144,7 @@ export function TaskCard({
       />
       <div className="task__body">
         <span className="task__title">
+          {parent && <SubtaskMark />}
           {blockers.length > 0 && <Lock />}
           {task.content}
         </span>
@@ -188,5 +198,13 @@ export function Lock() {
         strokeWidth="1.4"
       />
     </svg>
+  );
+}
+
+export function SubtaskMark() {
+  return (
+    <span className="subtask-mark" aria-label="Subtask">
+      ↳
+    </span>
   );
 }

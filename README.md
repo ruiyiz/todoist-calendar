@@ -34,6 +34,8 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Completed tasks** appear on the day they were completed and can be reopened.
 - **Toolbar toggles** for completed tasks, weekends, and which projects show in the calendar.
 - **Complete or reopen** a task by clicking its circle; open it in Todoist with the arrow.
+- **Subtask glyph**: cards in the calendar and nodes in the Task Graph show ↳ before the title when the
+  task is a subtask; the tooltip names the parent.
 - **Light and dark themes**: follows the system until you pick one with the rail toggle, then remembers it.
 - **Task Graph** (`/graph`): a per-project graph of which tasks block which. Blocked, ready and done
   states, cross-project tasks as dashed ghost nodes, and red warnings for tasks scheduled before their

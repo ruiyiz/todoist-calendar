@@ -255,6 +255,7 @@ button:hover, .btn:hover { background: var(--surface-2); }
 .task__acc { position: absolute; top: 1px; right: 18px; opacity: 0; }
 .task__acc .btn { width: 18px; height: 18px; font-size: 14px; }
 .task:hover .task__acc { opacity: 1; }
+.subtask-mark { margin-right: 3px; color: var(--muted); font-size: 0.95em; }
 .task__lock { display: inline-block; margin-right: 3px; vertical-align: -1px; color: var(--muted); }
 .task--violated, .task--violated:hover { border-color: var(--danger); border-left-color: var(--project); }
 .task--violated .task__lock { color: var(--danger); }
