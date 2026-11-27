@@ -20,12 +20,15 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Drag and drop rescheduling** between days, time slots and the unscheduled sidebar (see below).
   Updates are optimistic and roll back if Todoist rejects them.
 - **Unscheduled sidebar** grouping tasks without a due date by project and section, with a text filter.
-  Projects and sections collapse individually or all at once.
+  Projects and sections collapse individually or all at once. Subtasks nest under their parent with a
+  collapsible "N subtasks" toggle; when the parent is scheduled (or filtered out), its name appears as
+  an italic context line above its subtasks.
 - **App shell**: a left rail switches between Calendar and Task Graph and holds the theme toggle. Each
   page has a side panel and a header built from the same parts. The rail remembers each module's
   project, filters and view, so switching back returns to where you were (the calendar date resets
   to today after a reload).
-- **Resizable, collapsible side panel.** Drag its right edge to resize (double-click resets the width).
+- **Resizable, collapsible side panel.** Drag its right edge to resize, down to 260px (double-click
+  resets the width).
   Hide it with the panel button or the `[` key; bring it back the same way. Width and collapse state are
   remembered in the browser and shared by both pages.
 - **Completed tasks** appear on the day they were completed and can be reopened.
@@ -142,6 +145,7 @@ src/
   graphView.ts         Per-project graph view and layout
   hover.ts             Shared hover state for highlighting related calendar tasks
   theme.ts             Light/dark toggle
+  tree.ts              Parent/subtask tree for the side panel
   lib.ts               Date ranges, drop target parsing, move resolution
   styles.css           All styles: tokens (space, type, color), base controls, shell, then pages
 ```

@@ -151,6 +151,25 @@ export const tasks: Task[] = [
     due: { date: at(2, "14:00"), is_recurring: false },
     duration: { amount: 30, unit: "minute" },
   },
+  // Subtasks: two levels under an unscheduled parent, and one under a
+  // scheduled parent (shown under a context line in the sidebar).
+  ...(
+    [
+      ["t13", "Collect themes", "t9", 0],
+      ["t14", "Draft milestones", "t9", 1],
+      ["t15", "Review with team", "t14", 0],
+      ["t16", "Gather metrics", "t1", 0],
+    ] as const
+  ).map(([id, content, parent_id, child_order]): Task => ({
+    ...base,
+    id,
+    content,
+    parent_id,
+    child_order,
+    project_id: "p2",
+    priority: 1,
+    due: null,
+  })),
 ];
 
 // Sample dependencies: same-project chain, cross-project ghosts, a completed

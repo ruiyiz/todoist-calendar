@@ -16,7 +16,7 @@ import { useTheme } from "../theme";
 
 const LAYOUT_KEY = "sidebar-layout";
 export const SIDEBAR_DEFAULT_WIDTH = 280;
-const MIN_WIDTH = 200;
+const MIN_WIDTH = 260;
 const MAX_WIDTH = 640;
 const clampWidth = (w: number) =>
   Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));

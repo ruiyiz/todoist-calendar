@@ -4,6 +4,8 @@ import { colorHex, orderedProjects, type DropTarget } from "../lib";
 import { Droppable } from "./Droppable";
 import { SidePanel } from "./Shell";
 import { TaskCard } from "./TaskCard";
+import { useStore } from "../data";
+import { taskTree, type TreeNode as Node } from "../tree";
 
 type Props = {
   title: string;
@@ -106,6 +108,7 @@ export function TaskPanel({
     } catch {}
   }, []);
   const needle = q.trim().toLowerCase();
+  const items = useStore().data?.items;
   const sectionName = useMemo(
     () => new Map(sections.map((s) => [s.id, s.name])),
     [sections],
@@ -149,6 +152,33 @@ export function TaskPanel({
       ),
     );
 
+  const tree = (n: Node): ReactNode => {
+    const head = n.task ? (
+      card(n.task)
+    ) : (
+      <div className="tree__context" title="Parent task (not in this list)">
+        {n.parent?.content}
+      </div>
+    );
+    if (!n.kids.length) return <div key={n.id}>{head}</div>;
+    const key = `t:${n.id}`;
+    const open = !!needle || !collapsed.has(key);
+    return (
+      <div key={n.id} className="tree">
+        {head}
+        <button
+          className="tree__toggle"
+          onClick={() => toggle(key)}
+          aria-expanded={open}
+        >
+          <span className="group__chevron">{open ? "▾" : "▸"}</span>
+          {n.kids.length} subtask{n.kids.length === 1 ? "" : "s"}
+        </button>
+        {open && <div className="tree__kids">{n.kids.map(tree)}</div>}
+      </div>
+    );
+  };
+
   return (
     <SidePanel
       title={title}
@@ -175,7 +205,7 @@ export function TaskPanel({
           const open = !!needle || !collapsed.has(key);
           const content = (
             <>
-              {g.loose.map(card)}
+              {taskTree(g.loose, items).map(tree)}
               {g.sections.map(({ section, tasks }) => {
                 const sKey = `s:${section.id}`;
                 const sOpen = !!needle || !collapsed.has(sKey);
@@ -192,7 +222,7 @@ export function TaskPanel({
                       <span className="group__name">{section.name}</span>
                       <span className="count">{tasks.length}</span>
                     </button>
-                    {sOpen && tasks.map(card)}
+                    {sOpen && taskTree(tasks, items).map(tree)}
                   </div>
                 );
               })}
