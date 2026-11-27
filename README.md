@@ -21,16 +21,19 @@ any other changes. Completed tasks still come from the REST completed endpoint.
   Updates are optimistic and roll back if Todoist rejects them.
 - **Unscheduled sidebar** grouping tasks without a due date by project and section, with a text filter.
   Projects and sections collapse individually or all at once.
-- **Resizable, collapsible sidebar.** Drag its right edge to resize (double-click resets the width).
-  Hide it with the « button or the `[` key to give the calendar the full window; bring it back with
-  » in the toolbar or `[` again. Width and collapse state are remembered in the browser.
+- **App shell**: a left rail switches between Calendar and Task Graph and holds the theme toggle. Each
+  page has a side panel and a header built from the same parts.
+- **Resizable, collapsible side panel.** Drag its right edge to resize (double-click resets the width).
+  Hide it with the panel button or the `[` key; bring it back the same way. Width and collapse state are
+  remembered in the browser and shared by both pages.
 - **Completed tasks** appear on the day they were completed and can be reopened.
 - **Toolbar toggles** for completed tasks, weekends, and which projects show in the calendar.
 - **Complete or reopen** a task by clicking its circle; open it in Todoist with the arrow.
-- **Light and dark themes** that follow the system setting.
-- **Dependencies view** (`/graph`, "Dependencies" in the toolbar): a per-project graph of which tasks
-  block which. Blocked, ready and done states, cross-project tasks as dashed ghost nodes, red warnings
-  for tasks scheduled before their blocker finishes, and "Add task…" to pin unlinked tasks to the view.
+- **Light and dark themes**: follows the system until you pick one with the rail toggle, then remembers it.
+- **Task Graph** (`/graph`): a per-project graph of which tasks block which. Blocked, ready and done
+  states, cross-project tasks as dashed ghost nodes, and red warnings for tasks scheduled before their
+  blocker finishes. The side panel picks the project and lists its top-level tasks by section: click
+  one to add it to the graph or jump to it, hover to highlight its node, × to take a pinned task off.
   Drag from a task's right edge to another task to link them; select a link and press Delete to remove
   it. Cycles, subtasks and recurring tasks are rejected.
   Dependencies live in each task's description (see below).
@@ -124,8 +127,10 @@ description alone. See `docs/dependency-graph.md` for the full design.
 ```
 src/
   routes/index.tsx     Calendar page: toolbar, views, drag and drop wiring
-  routes/graph.tsx     Dependencies page: per-project graph (React Flow + dagre)
-  components/          MonthView, WeekView, Sidebar, TaskCard, ProjectFilter, Droppable
+  routes/__root.tsx    Document, theme script, rail
+  routes/graph.tsx     Task Graph page: per-project graph (React Flow + dagre)
+  components/Shell.tsx Rail, Workspace, SidePanel, PageHeader, icons
+  components/          MonthView, WeekView, Sidebar, GraphPanel, TaskCard, ProjectFilter, Droppable
   server/todoist.ts    Server functions that proxy the Todoist API (sync and completed tasks)
   server/mock.ts       Sample data for TODOIST_MOCK=1
   data.ts              TanStack Query hooks over the synced store, optimistic sync commands
@@ -133,8 +138,9 @@ src/
   deps.ts              "Blocked by" parsing and writing, graph, cycle and schedule checks
   graphView.ts         Per-project graph view and layout
   hover.ts             Shared hover state for highlighting related calendar tasks
+  theme.ts             Light/dark toggle
   lib.ts               Date ranges, drop target parsing, move resolution
-  styles.css           All styles, themed with CSS custom properties
+  styles.css           All styles: tokens (space, type, color), base controls, shell, then pages
 ```
 
 ## Remote access

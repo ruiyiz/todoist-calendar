@@ -81,15 +81,15 @@ Pure functions with `bun test` coverage:
 ## Phase 2: Graph route (read-only)
 
 - Dependencies: `@xyflow/react` (v13), `@dagrejs/dagre` (v3).
-- `/graph?project=<id>&pins=[...]`, linked from the calendar toolbar ("Dependencies"). Without
+- `/graph?project=<id>&pins=[...]`, now called Task Graph and reached from the app rail. Without
   `project`, defaults to the project with the most dependent tasks.
 - `src/graphView.ts` (pure, tested): `projectView` picks edges touching the project, their endpoints
   and pinned project tasks. Nodes are `local`, `ghost` (other project, dashed) or `done` (blocker not
   in the store; title from the link text). `layout` runs dagre left to right.
 - Node shows title, ready/blocked/done, due date, a project tag on ghosts, "⚠ early" for violations and
   an invalid marker. Edges: solid active, dashed dim done, red dashed invalid, red "too early" violation.
-- Pinned tasks without edges get an unpin button. "Add task…" lists the project's top-level,
-  non-recurring tasks not yet shown.
+- Pinned tasks without edges get an unpin button. The side panel (originally an "Add task…" menu)
+  lists the project's top-level, non-recurring tasks by section; clicking adds or focuses one.
 - Read-only: nodes are not draggable, connectable or selectable. `.gnode` re-enables pointer events so
   links and buttons inside nodes work.
 - Fit: React Flow v13 treats numeric `padding` as pixels. An `AutoFit` child refits once nodes are

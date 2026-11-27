@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   DndContext,
   DragOverlay,
@@ -12,7 +12,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { addMonths, addWeeks, format, isWeekend, parseISO } from "date-fns";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import type { Task } from "../server/todoist";
 import {
@@ -35,7 +35,8 @@ import {
 } from "../data";
 import { MonthView } from "../components/MonthView";
 import { WeekView } from "../components/WeekView";
-import { Sidebar, useSidebarLayout } from "../components/Sidebar";
+import { Sidebar } from "../components/Sidebar";
+import { PageHeader, Workspace } from "../components/Shell";
 import { TaskCard } from "../components/TaskCard";
 import { ProjectFilter } from "../components/ProjectFilter";
 
@@ -112,7 +113,6 @@ function CalendarPage() {
   const completedQ = useCompleted(start, end, completed);
   const reschedule = useReschedule();
   const [active, setActive] = useState<Task | null>(null);
-  const sidebar = useSidebarLayout();
 
   const byDay = useMemo(() => {
     const m = new Map<string, Task[]>();
@@ -183,50 +183,37 @@ function CalendarPage() {
       onDragEnd={onDragEnd}
       onDragCancel={() => setActive(null)}
     >
-      <div
-        className={sidebar.collapsed ? "app app--collapsed" : "app"}
-        style={{ "--sidebar-w": `${sidebar.width}px` } as CSSProperties}
-      >
-        {!sidebar.collapsed && (
+      <Workspace
+        sidebar={
           <Sidebar
             tasks={tasksQ.data?.unscheduled ?? []}
             projects={projects}
             sections={sections}
-            onResize={sidebar.resize}
-            onCollapse={sidebar.toggle}
           />
-        )}
-        <main className="main">
-          <header className="toolbar">
-            <div className="toolbar__nav">
-              {sidebar.collapsed && (
-                <button
-                  className="icon-button"
-                  onClick={sidebar.toggle}
-                  aria-label="Show sidebar"
-                  title="Show unscheduled sidebar ([)"
-                >
-                  »
-                </button>
-              )}
+        }
+      >
+        <PageHeader
+          title={title}
+          busy={
+            tasksQ.isFetching || completedQ.isFetching || reschedule.isPending
+          }
+          lead={
+            <>
               <button onClick={() => go({ date: ymd(new Date()) })}>
                 Today
               </button>
-              <button aria-label="Previous" onClick={() => step(-1)}>
-                ‹
-              </button>
-              <button aria-label="Next" onClick={() => step(1)}>
-                ›
-              </button>
-              <h1>{title}</h1>
-              {(tasksQ.isFetching ||
-                completedQ.isFetching ||
-                reschedule.isPending) && <span className="spinner" />}
-            </div>
-            <div className="toolbar__right">
-              <Link to="/graph" className="button-link">
-                Dependencies
-              </Link>
+              <div className="segmented">
+                <button aria-label="Previous" onClick={() => step(-1)}>
+                  ‹
+                </button>
+                <button aria-label="Next" onClick={() => step(1)}>
+                  ›
+                </button>
+              </div>
+            </>
+          }
+          actions={
+            <>
               <ProjectFilter
                 projects={projects}
                 hidden={hidden ?? []}
@@ -261,52 +248,50 @@ function CalendarPage() {
                   </button>
                 ))}
               </div>
-            </div>
-          </header>
-          {tasksQ.error && (
-            <div className="error">{String(tasksQ.error.message)}</div>
-          )}
-          {completedQ.error && (
-            <div className="error">
-              Completed tasks: {completedQ.error.message}
-            </div>
-          )}
-          {reschedule.error && (
-            <div className="error">
-              Update failed: {reschedule.error.message}
-            </div>
-          )}
-          {view === "month" ? (
-            <MonthView
-              anchor={anchor}
-              weekends={weekends}
-              byDay={byDay}
-              projects={projects}
-            />
-          ) : view === "month2" ? (
-            <div className="months">
-              {[anchor, addMonths(anchor, 1)].map((m) => (
-                <MonthView
-                  key={ymd(m)}
-                  anchor={m}
-                  title={format(m, "MMMM yyyy")}
-                  blankOutside
-                  weekends={weekends}
-                  dense
-                  byDay={byDay}
-                  projects={projects}
-                />
-              ))}
-            </div>
-          ) : (
-            <WeekView
-              days={weekends ? days : days.filter((d) => !isWeekend(d))}
-              byDay={byDay}
-              projects={projects}
-            />
-          )}
-        </main>
-      </div>
+            </>
+          }
+        />
+        {tasksQ.error && (
+          <div className="error">{String(tasksQ.error.message)}</div>
+        )}
+        {completedQ.error && (
+          <div className="error">
+            Completed tasks: {completedQ.error.message}
+          </div>
+        )}
+        {reschedule.error && (
+          <div className="error">Update failed: {reschedule.error.message}</div>
+        )}
+        {view === "month" ? (
+          <MonthView
+            anchor={anchor}
+            weekends={weekends}
+            byDay={byDay}
+            projects={projects}
+          />
+        ) : view === "month2" ? (
+          <div className="months">
+            {[anchor, addMonths(anchor, 1)].map((m) => (
+              <MonthView
+                key={ymd(m)}
+                anchor={m}
+                title={format(m, "MMMM yyyy")}
+                blankOutside
+                weekends={weekends}
+                dense
+                byDay={byDay}
+                projects={projects}
+              />
+            ))}
+          </div>
+        ) : (
+          <WeekView
+            days={weekends ? days : days.filter((d) => !isWeekend(d))}
+            byDay={byDay}
+            projects={projects}
+          />
+        )}
+      </Workspace>
       <DragOverlay dropAnimation={null}>
         {active && (
           <TaskCard

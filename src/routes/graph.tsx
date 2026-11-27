@@ -1,9 +1,10 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Handle,
   MarkerType,
   Position,
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   type Connection,
@@ -18,8 +19,8 @@ import flowCss from "@xyflow/react/dist/style.css?url";
 import { format, parseISO } from "date-fns";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { z } from "zod";
-import { useLinkEdit, useStore } from "../data";
-import { LINK_ERROR, depsFor, linkError, taskUrl, violations } from "../deps";
+import { useDeps, useLinkEdit, useSections, useStore } from "../data";
+import { LINK_ERROR, linkError, taskUrl, violations } from "../deps";
 import {
   NODE_H,
   NODE_W,
@@ -29,6 +30,8 @@ import {
   type ViewNode,
 } from "../graphView";
 import { colorHex, orderedProjects, taskDateTime } from "../lib";
+import { PageHeader, Workspace } from "../components/Shell";
+import { GraphPanel } from "../components/GraphPanel";
 import type { Project, Task } from "../server/todoist";
 
 const search = z.object({
@@ -39,13 +42,21 @@ const search = z.object({
 export const Route = createFileRoute("/graph")({
   validateSearch: search,
   ssr: false,
-  head: () => ({ links: [{ rel: "stylesheet", href: flowCss }] }),
-  component: GraphPage,
+  head: () => ({
+    meta: [{ title: "Task Graph · Todoist Calendar" }],
+    links: [{ rel: "stylesheet", href: flowCss }],
+  }),
+  component: () => (
+    <ReactFlowProvider>
+      <GraphPage />
+    </ReactFlowProvider>
+  ),
 });
 
 type NodeData = {
   view: ViewNode;
   project?: Project;
+  focused: boolean;
   onUnpin?: () => void;
 };
 type TaskFlowNode = Node<NodeData, "task">;
@@ -66,7 +77,7 @@ function dueText(t: Task) {
 }
 
 function TaskNode({ data }: NodeProps<TaskFlowNode>) {
-  const { view, project, onUnpin } = data;
+  const { view, project, onUnpin, focused } = data;
   const due = view.task && dueText(view.task);
   const status =
     view.kind === "done" ? "Done" : view.blocked ? "Blocked" : "Ready";
@@ -78,6 +89,7 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
         view.blocked && "gnode--blocked",
         view.violated && "gnode--violated",
         view.invalid && "gnode--invalid",
+        focused && "gnode--focus",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -188,7 +200,9 @@ function GraphPage() {
   const items = store.data?.items;
   const projects = store.data?.projects;
 
-  const graph = useMemo(() => (items ? depsFor(items).graph : null), [items]);
+  const sections = useSections();
+  const deps = useDeps();
+  const graph = deps?.graph ?? null;
   const violated = useMemo(
     () => new Set(graph && items ? violations(graph, items) : []),
     [graph, items],
@@ -271,6 +285,31 @@ function GraphPage() {
       search: (prev) => ({ ...prev, pins: next.length ? next : undefined }),
     });
 
+  const shown = new Set(view.nodes.map((n) => n.id));
+  const linked = new Set(view.edges.flatMap((e) => [e.from, e.to]));
+  const removable = new Set(pins.filter((p) => !linked.has(p)));
+
+  const rf = useReactFlow();
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1500);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const focusNode = (id: string) => {
+    const p = positions.get(id);
+    if (!p) return;
+    rf.setCenter(p.x + NODE_W / 2, p.y + NODE_H / 2, {
+      zoom: Math.max(rf.getZoom(), 0.8),
+      duration: 300,
+    });
+    setFlash(id);
+  };
+  const addPin = (id: string) => {
+    if (!pins.includes(id)) setPins([...pins, id]);
+    setFlash(id);
+  };
   const nodes: TaskFlowNode[] = view.nodes.map((v) => ({
     id: v.id,
     type: "task",
@@ -281,10 +320,10 @@ function GraphPage() {
     data: {
       view: v,
       project: v.task && projects?.get(v.task.project_id),
-      onUnpin:
-        v.pinned && !view.edges.some((e) => e.from === v.id || e.to === v.id)
-          ? () => setPins(pins.filter((p) => p !== v.id))
-          : undefined,
+      focused: v.id === hovered || v.id === flash,
+      onUnpin: removable.has(v.id)
+        ? () => setPins(pins.filter((p) => p !== v.id))
+        : undefined,
     },
   }));
   const edges: FlowEdge[] = view.edges.map((e) => ({
@@ -295,83 +334,51 @@ function GraphPage() {
     ...edgeStyle(e),
   }));
 
-  const shown = new Set(view.nodes.map((n) => n.id));
-  const pinnable = useMemo(
-    () =>
-      [...(items?.values() ?? [])]
-        .filter(
-          (t) =>
-            t.project_id === projectId &&
-            !t.parent_id &&
-            !t.due?.is_recurring &&
-            !shown.has(t.id),
-        )
-        .sort((a, b) => a.child_order - b.child_order),
-    [items, projectId, shape],
-  );
   const counts = {
     blocked: view.nodes.filter((n) => n.kind === "local" && n.blocked).length,
     violated: view.nodes.filter((n) => n.violated).length,
   };
 
   return (
-    <div className="graph-page">
-      <header className="toolbar">
-        <div className="toolbar__nav">
-          <Link to="/" className="button-link">
-            ‹ Calendar
-          </Link>
-          <h1>Dependencies</h1>
-          <select
-            className="graph-select"
-            value={projectId ?? ""}
-            onChange={(e) => navigate({ search: { project: e.target.value } })}
-            aria-label="Project"
-          >
-            {ordered.map(({ project: p, path }) => (
-              <option key={p.id} value={p.id}>
-                {path}
-              </option>
-            ))}
-          </select>
-          {(store.isFetching || link.isPending) && <span className="spinner" />}
-        </div>
-        <div className="toolbar__right">
-          {selected && (
-            <button onClick={() => removeLink(selected)}>Remove link</button>
-          )}
-          <span className="graph-counts">
-            {counts.blocked} blocked
-            {counts.violated > 0 && (
-              <span className="gnode__warn">
-                {" "}
-                · {counts.violated} scheduled too early
-              </span>
+    <Workspace
+      sidebar={
+        <GraphPanel
+          items={items ?? new Map()}
+          projects={projects ?? new Map()}
+          sections={sections}
+          deps={deps}
+          projectId={projectId}
+          onProject={(id) => navigate({ search: { project: id } })}
+          shown={shown}
+          removable={removable}
+          onAdd={addPin}
+          onRemove={(id) => setPins(pins.filter((p) => p !== id))}
+          onFocus={focusNode}
+          onHover={setHovered}
+        />
+      }
+    >
+      <PageHeader
+        title="Task Graph"
+        busy={store.isFetching || link.isPending}
+        actions={
+          <>
+            {selected && (
+              <button onClick={() => removeLink(selected)}>Remove link</button>
             )}
-          </span>
-          <select
-            className="graph-select"
-            value=""
-            onChange={(e) =>
-              e.target.value && setPins([...pins, e.target.value])
-            }
-            aria-label="Add task to graph"
-            disabled={!pinnable.length}
-          >
-            <option value="">Add task…</option>
-            {pinnable.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.content}
-              </option>
-            ))}
-          </select>
-        </div>
-      </header>
+            <span className="header__stat">
+              {counts.blocked} blocked
+              {counts.violated > 0 && (
+                <span className="text-danger">
+                  {" "}
+                  · {counts.violated} scheduled too early
+                </span>
+              )}
+            </span>
+          </>
+        }
+      />
       {store.error && <div className="error">{store.error.message}</div>}
-      <div className="graph-hint">
-        Drag from a task's right edge to another task: the first blocks the
-        second. Select a link and press Delete to remove it.
-      </div>
       <div className="graph-canvas">
         {notice && (
           <div className="graph-notice" role="status">
@@ -407,15 +414,19 @@ function GraphPage() {
             <AutoFit shape={shape} />
             <Background gap={24} />
             <Controls showInteractive={false} />
+            <div className="graph-hint">
+              Drag from a task's right edge to another task: the first blocks
+              the second. Select a link and press Delete to remove it.
+            </div>
           </ReactFlow>
         ) : (
           <div className="graph-empty">
             {store.data
-              ? "No dependencies in this project yet. Add tasks with “Add task…” to see them here."
+              ? "No dependencies in this project yet. Add tasks from the sidebar, then drag between them to link."
               : "Loading…"}
           </div>
         )}
       </div>
-    </div>
+    </Workspace>
   );
 }

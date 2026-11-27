@@ -127,7 +127,7 @@ export function TaskCard({
   );
 }
 
-function Lock() {
+export function Lock() {
   return (
     <svg
       className="task__lock"
