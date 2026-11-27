@@ -1,14 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Project, Section, Task } from "../server/todoist";
-import { colorHex, orderedProjects } from "../lib";
+import { colorHex, orderedProjects, type DropTarget } from "../lib";
 import { Droppable } from "./Droppable";
 import { SidePanel } from "./Shell";
 import { TaskCard } from "./TaskCard";
 
 type Props = {
+  title: string;
   tasks: Task[];
   projects: Map<string, Project>;
   sections: Section[];
+  card: (t: Task) => ReactNode;
+  placeholder: string;
+  empty: string;
+  controls?: ReactNode;
+  // Group under collapsible project heads; off for a single-project list.
+  byProject?: boolean;
+  dropTarget?: DropTarget;
 };
 
 type Group = {
@@ -75,7 +83,20 @@ function buildGroups(
 
 const COLLAPSED_KEY = "sidebar-collapsed";
 
-export function Sidebar({ tasks, projects, sections }: Props) {
+// Side panel listing tasks as cards under collapsible project and section
+// heads. Collapse state is shared by every panel.
+export function TaskPanel({
+  title,
+  tasks,
+  projects,
+  sections,
+  card,
+  placeholder,
+  empty,
+  controls,
+  byProject = true,
+  dropTarget,
+}: Props) {
   const [q, setQ] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   useEffect(() => {
@@ -128,22 +149,14 @@ export function Sidebar({ tasks, projects, sections }: Props) {
       ),
     );
 
-  const card = (t: Task) => (
-    <TaskCard
-      key={t.id}
-      task={t}
-      project={projects.get(t.project_id)}
-      hideProject
-    />
-  );
-
   return (
     <SidePanel
-      title="Unscheduled"
+      title={title}
       count={tasks.length}
       search={q}
       onSearch={setQ}
-      placeholder="Filter tasks, projects, sections"
+      placeholder={placeholder}
+      controls={controls}
       actions={
         sectionKeys.length > 0 &&
         !needle && (
@@ -156,10 +169,41 @@ export function Sidebar({ tasks, projects, sections }: Props) {
         )
       }
     >
-      <Droppable target={{ kind: "unscheduled" }} className="panel__body">
+      <Body target={dropTarget}>
         {groups.map((g) => {
           const key = g.project?.id ?? "other";
           const open = !!needle || !collapsed.has(key);
+          const content = (
+            <>
+              {g.loose.map(card)}
+              {g.sections.map(({ section, tasks }) => {
+                const sKey = `s:${section.id}`;
+                const sOpen = !!needle || !collapsed.has(sKey);
+                return (
+                  <div key={section.id} className="group__section">
+                    <button
+                      className="group__section-name"
+                      onClick={() => toggle(sKey)}
+                      aria-expanded={sOpen}
+                    >
+                      <span className="group__chevron">
+                        {sOpen ? "▾" : "▸"}
+                      </span>
+                      <span className="group__name">{section.name}</span>
+                      <span className="count">{tasks.length}</span>
+                    </button>
+                    {sOpen && tasks.map(card)}
+                  </div>
+                );
+              })}
+            </>
+          );
+          if (!byProject)
+            return (
+              <div key={key} className="group__body group__body--flat">
+                {content}
+              </div>
+            );
           return (
             <section key={key} className="group">
               <button
@@ -175,38 +219,61 @@ export function Sidebar({ tasks, projects, sections }: Props) {
                 <span className="group__name">{g.path}</span>
                 <span className="count">{g.count}</span>
               </button>
-              {open && (
-                <div className="group__body">
-                  {g.loose.map(card)}
-                  {g.sections.map(({ section, tasks }) => {
-                    const sKey = `s:${section.id}`;
-                    const sOpen = !!needle || !collapsed.has(sKey);
-                    return (
-                      <div key={section.id} className="group__section">
-                        <button
-                          className="group__section-name"
-                          onClick={() => toggle(sKey)}
-                          aria-expanded={sOpen}
-                        >
-                          <span className="group__chevron">
-                            {sOpen ? "▾" : "▸"}
-                          </span>
-                          <span className="group__name">{section.name}</span>
-                          <span className="count">{tasks.length}</span>
-                        </button>
-                        {sOpen && tasks.map(card)}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              {open && <div className="group__body">{content}</div>}
             </section>
           );
         })}
         {groups.length === 0 && (
-          <p className="empty">Drop here to clear a due date.</p>
+          <p className="empty">{needle ? "No matching tasks." : empty}</p>
         )}
-      </Droppable>
+      </Body>
     </SidePanel>
+  );
+}
+
+function Body({
+  target,
+  children,
+}: {
+  target?: DropTarget;
+  children: ReactNode;
+}) {
+  return target ? (
+    <Droppable target={target} className="panel__body">
+      {children}
+    </Droppable>
+  ) : (
+    <div className="panel__body">{children}</div>
+  );
+}
+
+// The calendar's panel: tasks without a due date. Dropping here clears one.
+export function Sidebar({
+  tasks,
+  projects,
+  sections,
+}: {
+  tasks: Task[];
+  projects: Map<string, Project>;
+  sections: Section[];
+}) {
+  return (
+    <TaskPanel
+      title="Unscheduled"
+      tasks={tasks}
+      projects={projects}
+      sections={sections}
+      placeholder="Filter tasks, projects, sections"
+      empty="Drop here to clear a due date."
+      dropTarget={{ kind: "unscheduled" }}
+      card={(t) => (
+        <TaskCard
+          key={t.id}
+          task={t}
+          project={projects.get(t.project_id)}
+          hideProject
+        />
+      )}
+    />
   );
 }

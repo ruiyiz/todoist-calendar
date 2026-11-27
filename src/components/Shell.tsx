@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   createContext,
   useCallback,
@@ -218,16 +218,60 @@ export function PageHeader({
   );
 }
 
+// Each module's last search params (project, filters, view), so switching
+// modules from the rail returns to where you were. Saved without the
+// calendar date, so a new visit opens on today.
+const NAV_KEY = "nav-search";
+type Saved = Record<string, Record<string, unknown>>;
+
+function useModuleSearch() {
+  const location = useRouterState({ select: (s) => s.location });
+  const [saved, setSaved] = useState<Saved>({});
+  useEffect(() => {
+    try {
+      setSaved(JSON.parse(localStorage.getItem(NAV_KEY) ?? "{}"));
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const search = location.search as Record<string, unknown>;
+    setSaved((prev) => {
+      const next = { ...prev, [location.pathname]: search };
+      try {
+        const kept = Object.fromEntries(
+          Object.entries(next).map(([path, { date: _, ...rest }]) => [
+            path,
+            rest,
+          ]),
+        );
+        localStorage.setItem(NAV_KEY, JSON.stringify(kept));
+      } catch {}
+      return next;
+    });
+  }, [location.pathname, location.searchStr]);
+  return (path: string) => (saved[path] ?? {}) as never;
+}
+
 export function Rail() {
   const { theme, toggle } = useTheme();
+  const searchFor = useModuleSearch();
   return (
     <nav className="rail" aria-label="Main">
       <div className="rail__mark" aria-hidden />
-      <Link to="/" className="rail__item" activeOptions={{ exact: true }}>
+      <Link
+        to="/"
+        search={searchFor("/")}
+        className="rail__item"
+        activeOptions={{ exact: true, includeSearch: false }}
+      >
         <Icon name="calendar" />
         <span>Calendar</span>
       </Link>
-      <Link to="/graph" className="rail__item">
+      <Link
+        to="/graph"
+        search={searchFor("/graph")}
+        className="rail__item"
+        activeOptions={{ includeSearch: false }}
+      >
         <Icon name="graph" />
         <span>Task Graph</span>
       </Link>

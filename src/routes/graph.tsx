@@ -346,7 +346,6 @@ function GraphPage() {
           items={items ?? new Map()}
           projects={projects ?? new Map()}
           sections={sections}
-          deps={deps}
           projectId={projectId}
           onProject={(id) => navigate({ search: { project: id } })}
           shown={shown}

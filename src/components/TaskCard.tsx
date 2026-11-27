@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
-import { format } from "date-fns";
-import type { CSSProperties } from "react";
+import { format, parseISO } from "date-fns";
+import type { CSSProperties, ReactNode } from "react";
 import type { Project, Task } from "../server/todoist";
 import {
   PRIORITY_COLOR,
@@ -21,6 +21,14 @@ type Props = {
   overlay?: boolean;
   hideProject?: boolean;
   dense?: boolean;
+  showDue?: boolean;
+  // Outside the calendar: no dragging, a click handler, own hover handling,
+  // an extra hover button, and a dimmed look for tasks not in view.
+  fixed?: boolean;
+  onSelect?: () => void;
+  onHover?: (on: boolean) => void;
+  accessory?: ReactNode;
+  dim?: boolean;
 };
 
 export function TaskCard({
@@ -32,10 +40,16 @@ export function TaskCard({
   overlay,
   hideProject,
   dense,
+  showDue,
+  fixed,
+  onSelect,
+  onHover,
+  accessory,
+  dim,
 }: Props) {
   const done = isDone(task);
   const recurring = !!task.due?.is_recurring;
-  const canDrag = !done && !recurring && !overlay;
+  const canDrag = !done && !recurring && !overlay && !fixed;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: done ? taskKey(task) : task.id,
     data: { task },
@@ -74,14 +88,35 @@ export function TaskCard({
         done && "task--done",
         early && "task--violated",
         role && `task--rel task--${role}`,
+        fixed && "task--fixed",
+        onSelect && "task--clickable",
+        dim && "task--dim",
       ]
         .filter(Boolean)
         .join(" ")}
       style={
         { "--project": colorHex(project?.color), ...style } as CSSProperties
       }
-      onMouseEnter={overlay || !g ? undefined : () => setHover(g, task.id)}
-      onMouseLeave={overlay || !g ? undefined : () => setHover(null, null)}
+      onMouseEnter={
+        onHover
+          ? () => onHover(true)
+          : overlay || !g
+            ? undefined
+            : () => setHover(g, task.id)
+      }
+      onMouseLeave={
+        onHover
+          ? () => onHover(false)
+          : overlay || !g
+            ? undefined
+            : () => setHover(null, null)
+      }
+      onClick={
+        onSelect &&
+        ((e) => {
+          if (!(e.target as Element).closest("button, a")) onSelect();
+        })
+      }
       title={[
         done
           ? `${task.content}\nCompleted ${new Date(task.completed_at!).toLocaleString()}. Click the circle to reopen.`
@@ -106,6 +141,14 @@ export function TaskCard({
         {!compact && !dense && (
           <span className="task__meta">
             {showTime && dt && <span>{format(dt, "HH:mm")}</span>}
+            {showDue && task.due && (
+              <span className={early ? "text-danger" : undefined}>
+                {format(
+                  dt ?? parseISO(task.due.date),
+                  dt ? "MMM d HH:mm" : "MMM d",
+                )}
+              </span>
+            )}
             {recurring && <span aria-label="recurring">↻</span>}
             {project && !hideProject && (
               <span className="task__project">{project.name}</span>
@@ -123,6 +166,7 @@ export function TaskCard({
       >
         ↗
       </a>
+      {accessory && <span className="task__acc">{accessory}</span>}
     </div>
   );
 }

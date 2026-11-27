@@ -22,7 +22,9 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Unscheduled sidebar** grouping tasks without a due date by project and section, with a text filter.
   Projects and sections collapse individually or all at once.
 - **App shell**: a left rail switches between Calendar and Task Graph and holds the theme toggle. Each
-  page has a side panel and a header built from the same parts.
+  page has a side panel and a header built from the same parts. The rail remembers each module's
+  project, filters and view, so switching back returns to where you were (the calendar date resets
+  to today after a reload).
 - **Resizable, collapsible side panel.** Drag its right edge to resize (double-click resets the width).
   Hide it with the panel button or the `[` key; bring it back the same way. Width and collapse state are
   remembered in the browser and shared by both pages.
@@ -32,8 +34,9 @@ any other changes. Completed tasks still come from the REST completed endpoint.
 - **Light and dark themes**: follows the system until you pick one with the rail toggle, then remembers it.
 - **Task Graph** (`/graph`): a per-project graph of which tasks block which. Blocked, ready and done
   states, cross-project tasks as dashed ghost nodes, and red warnings for tasks scheduled before their
-  blocker finishes. The side panel picks the project and lists its top-level tasks by section: click
-  one to add it to the graph or jump to it, hover to highlight its node, × to take a pinned task off.
+  blocker finishes. The side panel picks the project and lists its top-level tasks as the same cards
+  as the calendar, under the same collapsible sections. Tasks not in the graph are dashed: click a card
+  to add it or jump to it, hover to highlight its node, × to take a pinned task off.
   Drag from a task's right edge to another task to link them; select a link and press Delete to remove
   it. Cycles, subtasks and recurring tasks are rejected.
   Dependencies live in each task's description (see below).
@@ -130,7 +133,7 @@ src/
   routes/__root.tsx    Document, theme script, rail
   routes/graph.tsx     Task Graph page: per-project graph (React Flow + dagre)
   components/Shell.tsx Rail, Workspace, SidePanel, PageHeader, icons
-  components/          MonthView, WeekView, Sidebar, GraphPanel, TaskCard, ProjectFilter, Droppable
+  components/          MonthView, WeekView, Sidebar (shared TaskPanel), GraphPanel, TaskCard, ProjectFilter, Droppable
   server/todoist.ts    Server functions that proxy the Todoist API (sync and completed tasks)
   server/mock.ts       Sample data for TODOIST_MOCK=1
   data.ts              TanStack Query hooks over the synced store, optimistic sync commands
